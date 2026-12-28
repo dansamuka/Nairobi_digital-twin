@@ -111,19 +111,20 @@ export function createCampus(host){
     inspector.querySelector('h2').textContent=lm.name;
     const grid=inspector.querySelector('.inspector-grid');grid.replaceChildren();
     const confidence={mapped:'Named OSM outline', 'mapped-part':'Mapped tower part · relation 19280751','inferred-identity':'Mapped outline · identity inferred','inferred-point':'Mapped fountain point · identity inferred',context:'Mapped context outline'}[e.confidence]||'Mapped outline';
-    for(const [k,v] of [['Primary use',lm.fn],['Era / context',lm.era],['Location',confidence],['Map source',e.source.type+' '+e.source.id+' · snapshot '+spatialSnapshot.metadata.extracted],['Footprint',e.source.type==='way'?'Mapped outline':'Point only · basin shape illustrative'],['Height',lm.heightLabel||(lm.height?lm.id==='towers'?'66 m · OSM reported':lm.id==='library'?'20 m · OSM reported':'Estimated · not measured':lm.kind==='fountain'?'Sculpture · unmeasured':'Landscape')],...(science?[['Architecture',science.architecture],['Model confidence',science.confidence]]:[]),...(roof?[['Roof form',roof.label],['Roof confidence',roof.confidence]]:lm.kind==='fountain'?[['Replica fidelity',fountainReference.confidence]]:[])]){
+    for(const [k,v] of [['Primary use',lm.fn],['Era / context',lm.era],['Location',confidence],['Map source',e.source.type+' '+e.source.id+' · snapshot '+spatialSnapshot.metadata.extracted],['Footprint',e.source.type==='way'?'Mapped outline':'Point only · basin shape illustrative'],['Height',lm.heightLabel||(lm.height?lm.id==='towers'?'66 m · OSM reported':lm.id==='library'?'20 m · OSM reported':'Estimated · not measured':lm.kind==='fountain'?'Sculpture · unmeasured':'Landscape')],...(science?[['Architecture',science.architecture],...(science.artwork?[['Artwork',science.artwork]]:[]),['Model confidence',science.confidence]]:[]),...(roof?[['Roof form',roof.label],['Roof confidence',roof.confidence]]:lm.kind==='fountain'?[['Replica fidelity',fountainReference.confidence]]:[])]){
       const a=document.createElement('span'),b=document.createElement('strong');a.textContent=k;b.textContent=v;grid.append(a,b);
     }
     inspector.querySelector('p').textContent=lm.notes;
     const links=inspector.querySelector('.campus-links');links.replaceChildren();
-    for(const [label,url] of [['Landmark reference',lm.source],['Location reference',lm.locationSource],...(science?[['Exterior photograph',science.visual],['Architectural detail reference',science.detail]]:[]),...(roof?[['Roof reference',roof.source]]:lm.kind==='fountain'?[['Fountain photo',fountainReference.visual]]:[]),['Source geometry',sourceUrl(e.source)]]){
+    for(const [label,url] of [['Landmark reference',lm.source],['Location reference',lm.locationSource],...(science?[['Exterior photograph',science.visual],['Architectural detail reference',science.detail],...(science.artworkReference?[['Artwork photograph',science.artworkReference]]:[])]:[]),...(roof?[['Roof reference',roof.source]]:lm.kind==='fountain'?[['Fountain photo',fountainReference.visual]]:[]),['Source geometry',sourceUrl(e.source)]]){
       const a=document.createElement('a');a.textContent=label;a.href=url;a.target='_blank';a.rel='noopener noreferrer';links.append(a);
     }
     inspector.classList.remove('hidden');
   }
   inspector.querySelector('button').onclick=()=>inspect(null);
   function jump(p){
-    const t=entries.get(p.target)?.center||{x:-235,z:-105};
+    const center=entries.get(p.target)?.center||{x:-235,z:-105};
+    const t={x:center.x+(p.targetOffset?.[0]??0),z:center.z+(p.targetOffset?.[1]??0)};
     const y=p.y??(p.target==='towers'?30:4);controls.target.set(t.x,y,t.z);
     camera.position.set(t.x+p.offset[0],y+p.offset[1],t.z+p.offset[2]);controls.update();requestDraw();
   }
