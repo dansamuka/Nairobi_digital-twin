@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { EarthControls } from './earth-controls.js';
+import { createEarthHud, createPanels, layoutLabels } from './earth-hud.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { landmarks, corridors, presets } from './campus-data.js';
 
@@ -17,12 +18,12 @@ import { addCampusRoof, roofProfiles } from './campus-roofs.js';
 import { addFountain, fountainReference } from './campus-fountain.js';
 import { addScienceBuilding, scienceProfiles } from './campus-science.js';
 import {administrationProfile} from './campus-administration.js';
-import {footbridgeRing,footbridgePeople} from './campus-footbridge.js';
+import {footbridgeRing,footbridgeWalk} from './campus-footbridge.js';
 import {addEntrance, entranceProfiles, resolveEntrance, customBridgeWays} from './campus-entrances.js';
 import {createInteriorView} from './campus-interior-view.js';
 import './campus-interiors.css';
 const architecturalProfiles={...scienceProfiles,admin:administrationProfile,...entranceProfiles};
-import { spatialSnapshot, projectPoint, resolveLandmark, isRing, ringPoints, polygonCentroid, sourceUrl, sourceHeight, contextBuildings, pointInPolygon, wayPoints } from './campus-spatial.js';
+import { spatialSnapshot, projection, projectPoint, resolveLandmark, isRing, ringPoints, polygonCentroid, sourceUrl, sourceHeight, contextBuildings, pointInPolygon, wayPoints } from './campus-spatial.js';
 const polygon=polygonGeometry;
 function oval(center,size){return Array.from({length:48},(_,i)=>({x:center.x+size[0]*.5*Math.cos(i*Math.PI/24),z:center.z+size[1]*.5*Math.sin(i*Math.PI/24)}));}
 function clearGroup(group){
@@ -33,17 +34,17 @@ function clearGroup(group){
 export function createCampus(host){
   host.innerHTML=`<div class="app-shell campus-shell">
     <div class="viewport campus-viewport" aria-label="Interactive 3D campus model"></div>
-    <header class="topbar glass-panel"><div class="brand-block"><div class="eyebrow">NAIROBI DIGITAL TWIN · CAMPUS</div><h1>UoN Main Campus</h1></div><div class="top-actions"><span class="pill campus-source" role="status">OSM map snapshot · loading</span><button type="button" class="primary-button clean-toggle">Clean view</button></div></header>
-    <aside class="phase-panel glass-panel campus-landmarks"><div class="panel-title">Explore landmarks</div><div class="camera-list campus-list"></div><div class="separator"></div><div class="campus-note">Select a landmark or click its 3D model. Drag to orbit, right-drag to pan, scroll or pinch to zoom.</div></aside>
-    <aside class="control-panel glass-panel campus-controls"><div class="panel-title">Camera presets</div><div class="camera-list campus-presets"></div><div class="separator"></div><div class="panel-title">Layers</div>
-      <label class="toggle-row"><input type="checkbox" data-layer="labels" checked> Landmark labels</label>
+    <header class="topbar"><h1>UoN Main Campus</h1><div class="top-actions"><button type="button" class="primary-button clean-toggle" aria-pressed="false">Hide panels</button></div></header>
+    <aside class="phase-panel glass-panel campus-landmarks"><div class="panel-title">Places</div><div class="camera-list campus-list"></div><div class="separator"></div><div class="panel-title">Viewpoints</div><div class="camera-list campus-presets"></div></aside>
+    <aside class="control-panel glass-panel campus-controls"><div class="panel-title">Layers</div>
+      <label class="toggle-row"><input type="checkbox" data-layer="labels" checked> Labels</label>
       <label class="toggle-row"><input type="checkbox" data-layer="roads" checked> Roads &amp; paths</label>
       <label class="toggle-row"><input type="checkbox" data-layer="underground"> Below-grade paths <span class="muted-note">map overlay</span></label>
-      <label class="toggle-row"><input type="checkbox" data-layer="foliage" checked> Foliage</label>
+      <label class="toggle-row"><input type="checkbox" data-layer="foliage" checked> Trees &amp; planting</label>
       <label class="toggle-row"><input type="checkbox" data-layer="life" checked> Vehicles &amp; people <span class="muted-note">illustrative</span></label>
-      <label class="toggle-row"><input type="checkbox" class="campus-traffic" checked> Moving traffic</label>
+      <label class="toggle-row"><input type="checkbox" class="campus-traffic" checked> Movement <span class="muted-note">cars drive, people walk</span></label>
       <div class="separator"></div><div class="panel-title">Lighting</div><label class="control-row"><span>Time of day <strong class="campus-time">Midday</strong></span><input aria-label="Campus lighting time" type="range" min="0" max="2" step="1" value="1" class="campus-light"></label>
-      <div class="campus-note">Morning · Midday · Golden Hour</div><div class="separator"></div><div class="panel-title">Data confidence</div><div class="campus-note campus-confidence">Loading reviewed OpenStreetMap geometry.</div><p class="campus-note">Mapped outlines and source IDs are retained offline. Building identity and heights are graded separately from map position. <a href="https://www.openstreetmap.org/#map=17/-1.2791/36.8148" target="_blank" rel="noopener noreferrer">Compare on OpenStreetMap</a>.</p>
+      <div class="separator"></div><details><summary>About this model</summary><span class="pill campus-source" role="status">OSM map snapshot · loading</span><div class="campus-note campus-confidence">Loading reviewed OpenStreetMap geometry.</div><p class="campus-note">Mapped outlines and source IDs are retained offline. Building identity and heights are graded separately from map position. <a href="https://www.openstreetmap.org/#map=17/-1.2791/36.8148" target="_blank" rel="noopener noreferrer">Compare on OpenStreetMap</a>.</p></details>
     </aside>
     <section class="inspector glass-panel hidden campus-inspector" aria-live="polite"><button class="inspector-close" aria-label="Close landmark details">×</button><div class="eyebrow">LANDMARK INSPECTOR</div><h2></h2><div class="inspector-grid"></div><p></p><div class="campus-links"></div></section>
     <aside class="campus-interior glass-panel" aria-label="Interior explorer" hidden>
@@ -57,8 +58,7 @@ export function createCampus(host){
         <div class="campus-links"></div>
       </details>
     </aside>
-    <button class="mobile-controls campus-mobile" aria-expanded="false">Controls</button>
-    <footer class="footer-note">Campus reference model · WGS84 to UTM 37S · © OpenStreetMap contributors · snapshot 2026-12-28 · ODbL 1.0.</footer>
+    <footer class="footer-note">© OpenStreetMap contributors (ODbL 1.0) · Visual model, not a survey</footer>
   </div>`;
   const $=q=>host.querySelector(q), viewport=$('.campus-viewport');
   const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'low-power'});
@@ -69,21 +69,21 @@ export function createCampus(host){
   renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=true;
   renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.outputColorSpace=THREE.SRGBColorSpace;
   viewport.appendChild(renderer.domElement);
+  let active=false;
   const scene=new THREE.Scene(),surfaces=createCampusMaterials();
   const skyKit=createSkyKit(renderer,scene);scene.fog=new THREE.FogExp2(0xc9d4d6,.00026);
   const camera=new THREE.PerspectiveCamera(49,1,2,9000);
-  const controls=new OrbitControls(camera,renderer.domElement);controls.maxDistance=1600;controls.minDistance=12;controls.maxPolarAngle=Math.PI*.62;
+  const controls=new EarthControls(camera,viewport,{bounds:{x:-90,z:0,radius:750},isActive:()=>active,surface:solidPoint});controls.maxDistance=1600;controls.minDistance=5;controls.maxPolarAngle=Math.PI*.62;
   const ambient=new THREE.HemisphereLight(0xd8eaff,0xa59b79,1.0);scene.add(ambient);
   const sun=new THREE.DirectionalLight(0xfff4df,3);sun.castShadow=true;
   sun.shadow.mapSize.set(2048,2048);sun.shadow.bias=-.0003;sun.shadow.normalBias=.12;sun.shadow.radius=1.5;scene.add(sun,sun.target);
   const base=new THREE.Mesh(new THREE.PlaneGeometry(16000,16000),surfaces.base('surround'));const groundUV=base.geometry.attributes.uv;for(let i=0;i<groundUV.count;i++)groundUV.setXY(i,groundUV.getX(i)*16000,groundUV.getY(i)*16000);groundUV.needsUpdate=true;base.rotation.x=-Math.PI/2;base.position.set(-100,-.06,0);base.receiveShadow=true;base.renderOrder=-30;scene.add(base);
   const buildings=new THREE.Group(),roads=new THREE.Group(),foliage=new THREE.Group(),landscape=new THREE.Group(),life=new THREE.Group(),underground=new THREE.Group();underground.visible=false;scene.add(landscape,buildings,roads,foliage,life,underground);
-  let active=false;
   const traffic=createTrafficLayer({isActive:()=>active&&!interior.active});
   const view=createProgressiveRenderer({renderer,scene,camera,sun,controls,onPresent:placeLabels,overlay:traffic.scene});traffic.attach(view);
   const interior=createInteriorView(host,camera,controls,renderer,{
-    onEnter(){view.setEnabled(false);},
-    onExit(){view.setEnabled(active);view.invalidate();requestDraw();traffic.run();},
+    onEnter(){controls.setMode('orbit');view.setEnabled(false);},
+    onExit(){controls.setMode('earth');view.setEnabled(active);view.invalidate();requestDraw();traffic.run();},
     redraw:requestDraw,
   });
   const labelPane=document.createElement('div');labelPane.className='campus-labels';viewport.append(labelPane);
@@ -100,25 +100,13 @@ export function createCampus(host){
     else view.draw();
   }
   function placeLabels(){
-    const w=viewport.clientWidth,h=viewport.clientHeight;
-    const occupied=[];
-    for(const l of labels){
-      vec.set(l.x,l.y,l.z).project(camera);
-      const visible=labelVisible&&!host.classList.contains('clean-view')&&(!l.road||roads.visible)&&vec.z>=-1&&vec.z<=1&&Math.abs(vec.x)<.98&&Math.abs(vec.y)<.98;
-      l.el.hidden=!visible;
-      if(visible){
-        l.el.style.transform=`translate(${(vec.x+1)*w/2}px,${(1-vec.y)*h/2}px) translate(-50%,-50%)`;
-        // Landmark labels are registered before road labels. At small viewports,
-        // hide collisions instead of obscuring other labels; the list stays accessible.
-        const r=l.el.getBoundingClientRect();
-        const collision=occupied.some(p=>r.left<p.right+3&&r.right>p.left-3&&r.top<p.bottom+3&&r.bottom>p.top-3);
-        if(collision)l.el.hidden=true;else occupied.push(r);
-      }
-    }
+    const visible=labelVisible&&!interior.active&&!host.classList.contains('clean-view');
+    for(const l of labels)l.show=!l.road||roads.visible;
+    layoutLabels(labels,{camera,viewport,shell:host.firstElementChild,visible});
   }
   function requestDraw(){if(active&&!pending){pending=true;requestAnimationFrame(draw);}}
   function resize(){if(!active)return;const w=Math.max(1,viewport.clientWidth),h=Math.max(1,viewport.clientHeight);camera.aspect=w/h;camera.fov=THREE.MathUtils.radToDeg(2*Math.atan(Math.tan(THREE.MathUtils.degToRad(49/2))*Math.max(1,1.45/camera.aspect)));camera.updateProjectionMatrix();renderer.setSize(w,h,false);view.setSize(w,h);requestDraw();}
-  window.addEventListener('resize',resize);controls.addEventListener('change',()=>{const near=camera.position.y<30?.8:2;if(camera.near!==near){camera.near=near;camera.updateProjectionMatrix();}const minimum=interior.active ? .45 : 1.7;if(camera.position.y<minimum){camera.position.y=minimum;camera.lookAt(controls.target);}requestDraw();});
+  window.addEventListener('resize',resize);controls.addEventListener('change',()=>{const near=camera.position.y<30?.8:2;if(!interior.active&&camera.near!==near){camera.near=near;camera.updateProjectionMatrix();}if(interior.active&&camera.position.y<.45){camera.position.y=.45;camera.lookAt(controls.target);}requestDraw();});
   function paintHighlights(){
     for(const [id,e] of entries){if(e.outline)e.outline.visible=id===selected||id===hovered;e.mesh.material.emissive.set(id===selected?0x916900:id===hovered?0x554500:0x000000);e.mesh.material.emissiveIntensity=.48;listButtons.get(id)?.classList.toggle('active',id===selected);}
     requestDraw();
@@ -148,15 +136,23 @@ export function createCampus(host){
     inspector.classList.remove('hidden');
   }
   inspector.querySelector('button').onclick=()=>inspect(null);
-  function jump(p){
+  function jump(p,fly=true){
     const center=entries.get(p.target)?.center||{x:-235,z:-105};
     const t={x:center.x+(p.targetOffset?.[0]??0),z:center.z+(p.targetOffset?.[1]??0)};
-    const y=p.y??(p.target==='towers'?30:4);controls.target.set(t.x,y,t.z);
-    camera.position.set(t.x+p.offset[0],y+p.offset[1],t.z+p.offset[2]);controls.update();requestDraw();
+    const y=p.y??(p.target==='towers'?30:4);controls.flyTo(new THREE.Vector3(t.x+p.offset[0],y+p.offset[1],t.z+p.offset[2]),new THREE.Vector3(t.x,y,t.z),fly?{}:{duration:0});requestDraw();
   }
   for(const p of presets){const b=document.createElement('button');b.className='camera-button';b.textContent=p.name;b.onclick=()=>jump(p);$('.campus-presets').append(b);}
   const civilBlock={id:'osm-125224209',name:'Civil Engineering Block',offset:[-28,34,72]};
-  for(const lm of [...landmarks,civilBlock,...Object.values(entranceProfiles)]){const b=document.createElement('button');b.className='camera-button';b.textContent=lm.name;b.onclick=()=>{inspect(lm.id);jump(lm.id==='fountain'?presets.find(p=>p.target==='fountain'):architecturalProfiles[lm.id]?.view?{target:lm.id,...architecturalProfiles[lm.id].view}:{target:lm.id,offset:lm.offset||[100,95,110]});};$('.campus-list').append(b);listButtons.set(lm.id,b);}
+  // Named surroundings are framed by their own size; main landmarks have set views.
+  function goTo(id){
+    const e=entries.get(id);if(!e)return;inspect(id);
+    if(id==='fountain')jump(presets.find(p=>p.target==='fountain'));
+    else if(architecturalProfiles[id]?.view)jump({target:id,...architecturalProfiles[id].view});
+    else if(id===civilBlock.id)jump({target:id,offset:civilBlock.offset});
+    else if(e.confidence==='context'){const h=e.lm.height||12,d=Math.max(48,h*1.5);jump({target:id,offset:[d*.62,d*.7+h*.4,d*.85]});}
+    else jump({target:id,offset:[100,95,110]});
+  }
+  for(const lm of [...landmarks,civilBlock,...Object.values(entranceProfiles)]){const b=document.createElement('button');b.className='camera-button';b.textContent=lm.name;b.onclick=()=>goTo(lm.id);$('.campus-list').append(b);listButtons.set(lm.id,b);}
   function build(elements=spatialSnapshot.elements){
     clearGroup(buildings);clearGroup(roads);clearGroup(foliage);clearGroup(landscape);clearGroup(life);clearGroup(underground);entries.clear();labels.length=0;labelPane.replaceChildren();
     const landmarkIds=new Set(landmarks.flatMap(l=>l.ways));
@@ -259,7 +255,7 @@ export function createCampus(host){
     const plan=publicRealmPlan(elements,hasDetailedBridge?customBridgeWays:new Set());
     const realm=addPublicRealm({roads,foliage,landscape},plan,surfaces,obstacles,elements);
     addBelowGradeOverlay(underground,plan);
-    const lanes=realm.groundRoads.filter(r=>corridors.includes(r.e.tags.name)&&r.width>=5).map(r=>({...r,name:r.e.tags.name,oneway:r.e.tags.oneway==='yes'||r.e.tags.junction==='roundabout'}));
+    const lanes=realm.groundRoads.filter(r=>corridors.includes(r.e.tags.name)&&r.width>=5).map(r=>({...r,name:r.e.tags.name,lanes:Number(r.e.tags.lanes)||0,oneway:r.e.tags.oneway==='yes'||r.e.tags.junction==='roundabout'}));
     const others=realm.groundRoads.filter(r=>!corridors.includes(r.e.tags.name)||r.width<5);
     const paths=realm.surfacePaths;
     const pathCount=new Set(plan.routes.filter(r=>r.path).map(r=>r.e.id)).size,roadCount=new Set(plan.routes.filter(r=>!r.path).map(r=>r.e.id)).size;
@@ -308,9 +304,15 @@ export function createCampus(host){
     const parking=elements.filter(e=>isRing(e)&&e.tags?.amenity==='parking').map(ringPoints);
     const wayRoute=id=>{const e=elements.find(e=>e.type==='way'&&e.id===id);return e?.geometry?.map(([lon,lat])=>projectPoint(lon,lat));},engineering=wayRoute(125687152);
     addFrontages(buildings,{police:wayRoute(1162006420),engineering,exit:wayRoute(918555361),road:wayRoute(73235524)},surfaces);
-    addCampusLife(life,{roads:lanes,service:others,paths,parking,obstacles,extra:engineering?lanesideParking(engineering,seededRandom(41)):[],crowd:hasDetailedBridge?footbridgePeople(hasDetailedBridge.layout):[]});
+    addCampusLife(life,{roads:lanes,service:others,paths,parking,obstacles,extra:engineering?lanesideParking(engineering,seededRandom(41)):[]});
     enhanceTree(scene);
-    traffic.setRoads(lanes,110);
+    traffic.setRoads(lanes,95);
+    // Mapped footways carry the people; those under a road stay out of sight.
+    const court=entries.get('court')?.center||{x:0,z:0},solid=p=>obstacles.some(o=>pointInPolygon(p,o)),fountain=entries.get('fountain')?.center;
+    const spots=[[-14,8,4],[10,-12,3],[22,14,5],[-24,-16,3],[2,24,2],[-4,-26,4]].map(([x,z,n])=>({x:court.x+x,z:court.z+z,n}));if(fountain)spots.push({x:fountain.x-7,z:fountain.z+6,n:3},{x:fountain.x+8,z:fountain.z+3,n:2});
+    const drive=[...lanes,...others];
+    const deck=hasDetailedBridge?[footbridgeWalk(hasDetailedBridge.layout)]:[];
+    traffic.setPeople([...deck,...paths.filter(r=>r.e.tags.highway!=='steps').map(r=>({route:r.route,width:r.width}))],200,{gatherings:spots.filter(p=>!solid(p)),blocked:solid,onRoad:p=>drive.some(r=>r.width>=5&&distanceToRoute(p,r.route)<r.width/2)});
     $('.campus-source').textContent='OSM snapshot · '+spatialSnapshot.metadata.extracted;
     $('.campus-source').dataset.mode='snapshot';
     $('.campus-confidence').textContent=`${mapped} mapped landmark outlines, ${inferred} unnamed candidate outlines, ${points} mapped fountain point (identity inferred). ${contextCount} context outlines/parts, ${seenRoads.size}/${corridors.length} named corridors, ${roadCount} mapped road ways, ${pathCount} pedestrian ways, ${plan.benches.length} mapped seats, ${plan.hedges.length} hedges, ${plan.roofs.length} roof/carport outlines, ${plan.barriers.length} kerb/fence/wall ways and ${treePoints.length} mapped trees. Below-grade paths are not drawn at street level. Road widths, deck heights, furniture dimensions and undocumented façades are estimates. Gate is driveway-anchored (inferred); pedestrian bridge follows the mapped route. Offline snapshot; no live map request required.`;
@@ -321,6 +323,8 @@ export function createCampus(host){
     pointer.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);ray.setFromCamera(pointer,camera);
     return ray.intersectObjects([...entries.values()].filter(e=>!e.isRoadFeature||roads.visible).flatMap(e=>e.feature&&!scienceProfiles[e.lm.id]&&!architecture[e.lm.id]?(e.lm.kind==='entrance'?[e.feature]:[e.mesh,e.feature]):[e.mesh]),true)[0]?.object.userData.id||null;
   }
+  // What the pointer rests on, so zooming heads for a wall or roof and not the ground behind it.
+  function solidPoint(caster){return caster.intersectObjects([...entries.values()].filter(e=>e.lm.height).map(e=>e.mesh),false)[0]?.point;}
   let start=null;
   renderer.domElement.addEventListener('pointerdown',e=>{if(!interior.active)start=[e.clientX,e.clientY];});
   renderer.domElement.addEventListener('pointerup',e=>{if(start&&e.button===0&&Math.hypot(e.clientX-start[0],e.clientY-start[1])<6)inspect(pick(e));start=null;});
@@ -343,8 +347,10 @@ export function createCampus(host){
   }
   traffic.bindToggle($('.campus-traffic'));
   $('.campus-light').oninput=e=>lighting(Number(e.target.value));
-  $('.campus-mobile').onclick=()=>{const open=$('.campus-controls').classList.toggle('mobile-open');$('.campus-mobile').setAttribute('aria-expanded',String(open));};
-  $('.clean-toggle').onclick=e=>{const on=host.classList.toggle('clean-view');e.currentTarget.textContent=on?'Show panels':'Clean view';e.currentTarget.setAttribute('aria-pressed',String(on));requestDraw();};
-  build();lighting(1);jump(presets[0]);
-  return {setActive(value){active=value;view.setEnabled(value&&!interior.active);if(value){resize();traffic.run();}}};
+  $('.clean-toggle').onclick=e=>{const on=host.classList.toggle('clean-view');e.currentTarget.textContent=on?'Show panels':'Hide panels';e.currentTarget.setAttribute('aria-pressed',String(on));requestDraw();};
+  const shell=host.firstElementChild,home=()=>{inspect(null);jump(presets[0]);};
+  createPanels(shell,()=>requestDraw());const hud=createEarthHud(shell,viewport,controls,{home,unproject:(x,z)=>projection.unproject(x,z)});
+  build();lighting(1);jump(presets[0],false);
+  if(import.meta.env?.DEV)globalThis.twin={controls,camera,traffic,view,scene,THREE};
+  return {goTo,places:()=>[...entries.values()].map(({lm})=>({id:lm.id,name:lm.name,short:lm.short})),setActive(value){active=value;view.setEnabled(value&&!interior.active);if(value){resize();hud.refresh();traffic.run();}else controls.stop();}};
 }
