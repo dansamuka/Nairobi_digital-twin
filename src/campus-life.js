@@ -2,6 +2,7 @@
 // parking areas, people on mapped footways, and turf blades on the Great Court.
 // Positions along each mapped feature are generated, not observed counts.
 import * as THREE from 'three';
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {enhance,seededRandom,vehicleGeometry,vehicleMaterial,vehicleColors} from './realism.js';
 
 export function insidePolygon(p,points){
@@ -50,7 +51,7 @@ function place(group,geometry,material,items,name){
   items.forEach((it,i)=>{o.position.set(it.x,it.y,it.z);o.rotation.set(0,it.angle||0,0);o.scale.set(...(it.s||[1,1,1]));o.updateMatrix();mesh.setMatrixAt(i,o.matrix);if(it.c!==undefined)mesh.setColorAt(i,c.set(it.c));});
   mesh.name=name;mesh.castShadow=mesh.receiveShadow=true;mesh.computeBoundingSphere();group.add(mesh);return mesh;
 }
-export function addCampusLife(group,{roads=[],service=[],paths,parking,obstacles,extra=[]}){
+export function addCampusLife(group,{roads=[],service=[],paths,parking,obstacles,extra=[],crowd=[]}){
   const random=seededRandom(977),parked=[...parkingPlacements(parking,obstacles,[...roads,...service,...paths]),...extra];
   const vans=parked.filter((_,i)=>i%23===7),cars=parked.filter((_,i)=>i%23!==7);
   const colour=()=>vehicleColors[Math.floor(random()*vehicleColors.length)];
@@ -71,16 +72,24 @@ export function addCampusLife(group,{roads=[],service=[],paths,parking,obstacles
       }
     }
   }
+  people.push(...crowd);
   const cloth=[0x2c3e5a,0xd8d6cf,0x7a2f2b,0x365a3e,0x20242a,0xc4a05a,0x8c96a0,0x5a3a5e,0xe8e4da],trousers=[0x1f2733,0x2f3a4c,0x15171a,0x594c3c,0x3c3f44];
   const fabric=enhance(new THREE.MeshStandardMaterial({roughness:.92})),pick=list=>list[Math.floor(random()*list.length)];
-  const y=.21,torso=new THREE.CapsuleGeometry(.175,.36,4,10);torso.scale(1.12,1,.72);torso.translate(0,1.14,0);
-  const leg=side=>{const g=new THREE.CapsuleGeometry(.072,.68,3,8);g.rotateX(side*.17);g.translate(side*.082,.45,0);return g;};
-  const arm=side=>{const g=new THREE.CapsuleGeometry(.048,.46,3,8);g.rotateX(-side*.25);g.translate(side*.255,1.10,-side*.06);return g;};
-  const head=new THREE.SphereGeometry(.112,14,10);head.scale(.88,1.12,1);head.translate(0,1.60,.01);
-  const at=(p,c)=>({x:p.x,y,z:p.z,angle:p.angle,s:[p.k,p.k,p.k],c}),shirts=people.map(()=>pick(cloth)),legs=people.map(()=>pick(trousers));
+  // Simple standing and walking figures, about 1.7 m tall.
+  const y=.21,torso=new THREE.LatheGeometry([[.001,.80],[.135,.82],[.150,.90],[.132,1.05],[.150,1.18],[.178,1.32],[.170,1.40],[.105,1.46],[.058,1.48],[.05,1.55],[.001,1.55]].map(q=>new THREE.Vector2(...q)),16);torso.scale(1.16,1,.70);
+  const limb=(r0,r1,h)=>new THREE.CylinderGeometry(r0,r1,h,9,1);
+  const leg=side=>{const g=limb(.078,.050,.80);g.translate(0,-.40,0).rotateX(side*.24).translate(side*.082,.88,0);return g;};
+  const shoe=side=>{const g=new THREE.SphereGeometry(.05,8,6);g.scale(.95,.75,2.3).translate(0,-.83,.045).rotateX(side*.24).translate(side*.082,.88,0);return g;};
+  const arm=side=>{const g=limb(.046,.032,.58);g.translate(0,-.29,0).rotateX(-side*.30).rotateZ(side*.09).translate(side*.198,1.39,0);return g;};
+  const hand=side=>{const g=new THREE.SphereGeometry(.036,8,6);g.scale(.8,1.25,1).translate(0,-.62,0).rotateX(-side*.30).rotateZ(side*.09).translate(side*.198,1.39,0);return g;};
+  const head=new THREE.SphereGeometry(.100,14,12);head.scale(.86,1.16,.98);head.translate(0,1.625,.012);
+  const hair=new THREE.SphereGeometry(.106,14,8,0,Math.PI*2,0,1.5);hair.scale(.90,1.14,1.0);hair.rotateX(-.28);hair.translate(0,1.635,.004);
+  const at=(p,c)=>({x:p.x,y:p.y??y,z:p.z,angle:p.angle,s:[p.k,p.k,p.k],c}),shirts=people.map(()=>pick(cloth)),legs=people.map(()=>pick(trousers));
   place(group,torso,fabric,people.map((p,i)=>at(p,shirts[i])),'illustrative people');
   for(const side of [-1,1]){place(group,leg(side),fabric,people.map((p,i)=>at(p,legs[i])),'illustrative people');place(group,arm(side),fabric,people.map((p,i)=>at(p,shirts[i])),'illustrative people');}
-  place(group,head,fabric,people.map(p=>at(p,[0x3a2418,0x4a2f20,0x2e1c13][Math.floor(p.k*1000)%3])),'illustrative people');
+  const skin=p=>[0x4a2f20,0x5a3a27,0x3a2418][Math.floor(p.k*1000)%3];
+  place(group,mergeGeometries([head,hand(-1),hand(1)]),fabric,people.map(p=>at(p,skin(p))),'illustrative people');
+  place(group,mergeGeometries([hair,shoe(-1),shoe(1)].map(g=>g)),fabric,people.map(p=>at(p,0x14110f)),'illustrative people');
   return {parked:cars.length+vans.length,people:people.length};
 }
 export function addTurf(group,points,count=17000){
