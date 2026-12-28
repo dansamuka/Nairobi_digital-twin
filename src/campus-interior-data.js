@@ -3,6 +3,17 @@ const repository = 'https://erepository.uonbi.ac.ke/server/api/core/bitstreams/'
 export const interiorSources = {
   towerRegister: ['UoN Towers floor schedule · UoN procurement, p. 81', 'https://procurement.uonbi.ac.ke/sites/procurement.uonbi.ac.ke/files/2024-02/TENDER%20FOR%20CLEANING%20AND%20GROUNDS.pdf#page=81'],
   towerPlans: ['Tower and podium plans · UoN architecture study, pp. 83–84', `${repository}904f438e-189a-4dc1-a4a8-96f322daa1fa/content#page=97`],
+  viceChancellor: ['Office of the Vice-Chancellor, 18th floor · UoN', 'https://vc.uonbi.ac.ke/contact-0'],
+  academicDivision: ['Academic Division office locations · UoN Academics', 'https://academics.uonbi.ac.ke/basic-page/about-us'],
+  facilities: ['Level 5 and 6 conference facilities · UoN Academics', 'https://academics.uonbi.ac.ke/basic-page/facilities'],
+  collaborations: ['14th- and 17th-floor office notice · UoN', 'https://uonbi.ac.ke/node/364'],
+  international: ['International Office, 17th floor · UoN', 'https://icca.uonbi.ac.ke/node/249'],
+  civilFacilities: ['Lecture room, library and laboratory photographs · UoN Civil Engineering', 'https://civil.uonbi.ac.ke/basic-page/civil-engineering-facilities'],
+  civilPhotos: ['Laboratory photo gallery · UoN Civil Engineering', 'https://civil.uonbi.ac.ke/node/331'],
+  civilOffices: ['Chairman’s office and Room 110 · UoN Civil Engineering', 'https://civil.uonbi.ac.ke/thesis-submission'],
+  civilVenues: ['CELT and CB 232B teaching venues · UoN Biosystems Engineering', 'https://ebe.uonbi.ac.ke/basic-page/research-and-teaching-venues-hubs'],
+  civilOutline: ['Mapped outline, named Civil Engineering Lecture Theatre · OpenStreetMap', 'https://www.openstreetmap.org/way/125224209'],
+  labsOutline: ['Mapped outline, Faculty Offices, Labs, and Conference Hall · OpenStreetMap', 'https://www.openstreetmap.org/way/248966938'],
   towerSection: ['Building section · UoN architecture study, fig. 19', `${repository}ced13936-1715-4e48-9550-cc3516d610e1/content#page=105`],
   chandaria: ['Chandaria and dining room photographs · UoN conference brochure', 'https://uonbi.ac.ke/sites/default/files/UNIVERSITY%20OF%20NAIROBI-%20conference%20facilities.pdf#page=1'],
   meeting: ['Fourth-floor meeting room photographs · UoN Corporate Affairs', 'https://dca.uonbi.ac.ke/basic-page/meeting-rooms'],
@@ -21,7 +32,7 @@ export const interiorSources = {
 };
 
 const level = (id, name, kind, detail, references = [], extra = {}) => ({id, name, kind, detail, references, ...extra});
-const office = (n, name, kind, detail, extra = {}) => level(String(n), `Level ${n} · ${name}`, kind, detail, [], extra);
+const office = (n, name, kind, detail, {references = [], ...extra} = {}) => level(String(n), `Level ${n} · ${name}`, kind, detail, references, extra);
 
 export const campusInteriors = {
   towers: {
@@ -35,18 +46,22 @@ export const campusInteriors = {
       level('1', 'Level 1 · Two lecture theatres', 'lecture', 'The schedule lists theatres for 500 and 300 people. Seating follows the published lecture-theatre photograph. Row arrangement is reconstructed.', ['lecture'], {seats: [500, 300]}),
       level('2', 'Level 2 · Lecture and offices', 'lecture', 'The schedule lists a 300-seat lecture theatre, three small offices and storage. Room boundaries are approximate.', ['lecture'], {seats: [300]}),
       level('3', 'Level 3 · Two lecture theatres', 'lecture', 'The schedule lists theatres for 500 and 300 people. Seating follows the published lecture-theatre photograph. Row arrangement is reconstructed.', ['lecture'], {seats: [500, 300]}),
-      level('4', 'Level 4 · Seminars and lecture theatre', 'lecture', 'The procurement schedule lists five 60-person seminar rooms and a 300-seat theatre. The conference brochure shows a bookable room but gives a different capacity. Model seating follows the procurement schedule.', ['meeting'], {seats: [300], seminars: 5}),
-      level('5', 'Level 5 · Dining and auditorium stage', 'dining', 'The published dining room has polished tile, round tables and a curved staircase. The model also shows the stage below the level-six seating entry. Support rooms and the junction between spaces are approximate.', ['chandaria']),
-      level('6', 'Level 6 · Chandaria Auditorium', 'auditorium', 'The 500-seat hall spans levels five and six. Photos show three curved seating banks, blue carpet, a rounded timber stage, wood wall panels and curved ceiling clouds. The model matches the documented capacity with reconstructed row spacing.', ['chandaria'], {seats: [500]}),
+      level('4', 'Level 4 · Seminars and lecture theatre', 'lecture', 'The procurement schedule lists five 60-person seminar rooms and a 300-seat theatre. The conference brochure shows a bookable room but gives a different capacity. Room MLT 401 is photographed with red tip-up seats, pale tile and high slot windows. Model seating follows the procurement schedule.', ['meeting'], {seats: [300], seminars: 5}),
+      level('5', 'Level 5 · Dining and auditorium stage', 'dining', 'Photographs show polished tile, round tables with white covered chairs, a red-skirted buffet and a curved stair with a stainless rail. UoN lists a VIP holding room, press room and secretariat. The stage sits below the level-six seating. Room positions and the junction between spaces are approximate.', ['chandaria', 'facilities']),
+      level('6', 'Level 6 · Chandaria Auditorium', 'auditorium', 'The 500-seat hall spans levels five and six. Photos show three curved seating banks, blue carpet, a rounded timber stage, wood wall panels and curved ceiling clouds. The model matches the documented capacity with reconstructed row spacing.', ['chandaria', 'facilities'], {seats: [500]}),
       level('7', 'Level 7 · Confucius Institute', 'institute', 'The institute confirms its seventh-floor address. Reception, teaching rooms and furniture are representative.', ['confucius']),
       level('8', 'Level 8 · Confucius Institute', 'institute', 'The university lists both levels seven and eight for the institute. The classrooms and offices are representative.', ['confucius']),
       office(9, 'Classrooms and offices', 'teaching', 'The university lists classrooms and offices. Their arrangement follows the form of the typical tower plan.'),
       office(10, 'Classrooms and offices', 'teaching', 'The university lists classrooms and offices. Their arrangement follows the form of the typical tower plan.'),
       office(11, 'Classrooms and offices', 'teaching', 'The university lists classrooms and offices. Their arrangement follows the form of the typical tower plan.'),
       office(12, 'Leasable executive offices', 'executive', 'The university lists commercial offices. Partitions and furniture are representative.'),
-      office(13, 'Classrooms and offices', 'teaching', 'The university lists classrooms and offices. Their arrangement follows the form of the typical tower plan.'),
-      office(14, 'Leasable executive offices', 'executive', 'The university lists commercial offices. Partitions and furniture are representative.'),
-      ...[15, 16, 17, 18, 19].map(n => office(n, 'University executive offices', 'executive', 'The university lists internal executive offices. Partitions and furniture are representative.')),
+      office(13, 'Academic Registrar', 'teaching', 'UoN places the Academic Registrar, Academic ICT, the Deans’ and Senate secretariat and Graduate Student Affairs here. The schedule also lists classrooms. Which room each office uses is assumed.', {references: ['academicDivision'], rooms: {A: ['open', 'Academic ICT'], B: ['reception', 'Academic Registrar'], C: ['board', 'Meeting room'], E: ['executive', 'Registrar'], G: ['lounge', 'Waiting area'], H: ['open', 'Senate secretariat'], I: ['open', 'Graduate affairs']}}),
+      office(14, 'University Advancement and offices', 'executive', 'A UoN notice places University Advancement here. The schedule lists the floor as leasable offices. Partitions and furniture are representative.', {references: ['collaborations'], rooms: {B: ['reception', 'Advancement']}}),
+      office(15, 'University executive offices', 'executive', 'The university lists internal executive offices. Partitions and furniture are representative.'),
+      office(16, 'Deputy Vice-Chancellor, Academic Affairs', 'executive', 'UoN places the Deputy Vice-Chancellor for Academic Affairs here. Partitions and furniture are representative.', {references: ['academicDivision'], rooms: {E: ['executive', 'DVC Academic'], B: ['reception', 'DVC reception']}}),
+      office(17, 'Corporate Affairs and International Office', 'executive', 'UoN places Corporate Affairs and the International Office here. Partitions and furniture are representative.', {references: ['international', 'collaborations'], rooms: {B: ['reception', 'Corporate Affairs'], H: ['open', 'International Office']}}),
+      office(18, 'Office of the Vice-Chancellor', 'executive', 'The Vice-Chancellor’s office gives this floor as its address. Published reports also place a Council meeting room and Senate boardroom in the building, without a floor number. Partitions and furniture are representative.', {references: ['viceChancellor'], rooms: {A: ['executive', 'Vice-Chancellor'], B: ['reception', 'VC reception'], C: ['board', 'Boardroom']}}),
+      office(19, 'University executive offices', 'executive', 'The university lists internal executive offices. Partitions and furniture are representative.'),
       office(20, 'Building services', 'plant', 'The university lists air conditioning, water storage and building maintenance. Equipment is shown schematically.'),
       office(21, 'Open solar and ventilation deck', 'solar', 'The university lists solar panels and ventilators on an open deck. Equipment placement is schematic.'),
       office(22, 'Aviation room and helipad', 'helipad', 'The university lists an aviation room and helipad. The rooftop geometry is inferred from published imagery.'),
@@ -59,9 +74,20 @@ export const campusInteriors = {
     levels: [
       level('LG', 'Lower ground · Archives and back issues', 'archive', 'The lighting survey maps this floor. The historical collections study places archives and back issues here. Aisles and furniture are representative.', ['libraryCollections']),
       level('G', 'Ground · Atrium, catalogue and circulation', 'library-entry', 'University photos show the rounded stair landings, glazed lobby, timber soffits and cylindrical columns. The ground hall was retiled in 2024–25. The Graduate Research Library is documented here. Catalogue, circulation and the service areas are reconstructed within the published plan.', ['libraryAtrium', 'libraryCarrels', 'libraryRenovation', 'graduate', 'libraryCollections']),
-      level('1', 'Level 1 · Engineering, sciences and reading', 'stacks', 'UoN locates engineering books on this floor. Older records list sciences, technology, education, sociology and other collections. The 2025 newsletter confirms new glazed KENET and library staff partitions. Exact shelf runs and office positions are approximate.', ['engineering', 'libraryCollections', 'libraryRenovation', 'libraryCarrels']),
-      level('2', 'Level 2 · Humanities and social sciences', 'stacks', 'The historical collections study lists business/MBA, philosophy, literature, geography, social sciences and economics. Current shelf-by-shelf locations are unverified.', ['libraryCollections', 'libraryCarrels', 'libraryAtrium']),
-      level('3', 'Level 3 · East Africana and UN collections', 'special', 'The historical study locates East Africana, the UN collection and University Press here. A 2024 tour shows Press signage, and KENET reports third-floor space. Precise room boundaries remain approximate.', ['libraryCollections', 'press', 'kenet', 'libraryAtrium']),
+      level('1', 'Level 1 · Engineering, sciences and reading', 'stacks', 'UoN locates engineering books on this floor. Older records list sciences, technology, education, sociology and other collections. The 2025 newsletter confirms new glazed KENET and library staff partitions. A department photograph shows the Civil Engineering stacks: oak end panels, white shelves, red-on-white hanging signs and a varnished board ceiling. Exact shelf runs, office and washroom positions are approximate.', ['engineering', 'civilFacilities', 'libraryCollections', 'libraryRenovation', 'libraryCarrels'], {sections: ['CIVIL ENGINEERING', 'MECHANICAL ENGINEERING', 'SCIENCE', 'TECHNOLOGY', 'EDUCATION', 'SOCIOLOGY']}),
+      level('2', 'Level 2 · Humanities and social sciences', 'stacks', 'The historical collections study lists business/MBA, philosophy, literature, geography, social sciences and economics. Current shelf-by-shelf locations are unverified.', ['libraryCollections', 'libraryCarrels', 'libraryAtrium'], {sections: ['BUSINESS · MBA', 'PHILOSOPHY', 'LITERATURE', 'GEOGRAPHY', 'SOCIAL SCIENCES', 'ECONOMICS']}),
+      level('3', 'Level 3 · East Africana and UN collections', 'special', 'The historical study locates East Africana, the UN collection and University Press here. A 2024 tour shows Press signage, and KENET reports third-floor space. Precise room boundaries remain approximate.', ['libraryCollections', 'press', 'kenet', 'libraryAtrium'], {sections: ['EAST AFRICANA', 'UN COLLECTION', 'EAST AFRICANA', 'RESERVE']}),
+    ],
+  },
+  civil: {
+    name: 'Civil Engineering Block', defaultLevel: 'G',
+    ways: {civil: 125224209, labs: 248966938},
+    references: ['civilFacilities', 'civilOutline'],
+    levels: [
+      level('G', 'Ground · Lecture theatre and public health laboratory', 'civil', 'Photographs show the Civil Engineering Lecture Theatre (CELT): curved timber benches, pale seats, vertical boarding and a boarded ceiling. UoN says its rooms hold up to 200. The laboratory follows its photograph: black benches, white drawers, swan-neck taps and fume cupboards. No floor plan was found, so both positions inside the block, the court layout and the computer room are assumed.', ['civilPhotos', 'civilVenues']),
+      level('1', 'Level 1 · Chairman’s office and staff', 'civil', 'UoN places the Chairman’s office on the first floor of the Civil Block and the postgraduate coordinator in Room 110, first floor. The other rooms, and all partitions, are representative. The upper rows of the lecture theatre are shown rising through this floor.', ['civilOffices']),
+      level('2', 'Level 2 · Lecture Rooms 231 and 232', 'civil', 'Room 231A follows its photograph: long framed tables, a blue floor, twin whiteboards and timber cupboards. Room 232B is a listed venue. Their floor is read from the room numbers. Rooms 231B and 232A are inferred from the lettering, and the positions are assumed.', ['civilPhotos', 'civilVenues']),
+      level('LAB', 'Laboratory building · Hydraulics, highways, soils and concrete', 'laboratory', 'The department photographs show double-height hydraulics and concrete halls and a highways laboratory. These halls do not fit the three-storey block. The model places them in the mapped faculty laboratory building behind it, which is an assumption. Equipment follows the photographs. The geotechnical room and workshop are representative.', ['civilPhotos', 'labsOutline']),
     ],
   },
 };

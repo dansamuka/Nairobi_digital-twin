@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { campusInteriors, interiorSources } from './campus-interior-data.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { buildInteriorFloor } from './campus-interior-mesh.js';
 
 const option = (label, value) => new Option(label, value);
@@ -14,12 +15,40 @@ export function createInteriorView(host, camera, controls, renderer, {onEnter, o
   const detail = panel.querySelector('.interior-detail');
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x253038);
-  const fill = new THREE.HemisphereLight(0xf5f5ff, 0xa29483, 2.1);
-  const sun = new THREE.DirectionalLight(0xffead0, 2.2);
-  sun.position.set(-30, 48, 25);
-  const bounce = new THREE.DirectionalLight(0xd7e8ff, 1.15);
+  const fill = new THREE.HemisphereLight(0xf7f6ff, 0xb3a694, 1.25);
+  const sun = new THREE.DirectionalLight(0xfff0dc, 2);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.bias = -.0004;
+  sun.shadow.normalBias = .03;
+  sun.shadow.radius = 4;
+  const bounce = new THREE.DirectionalLight(0xd7e8ff, .55);
   bounce.position.set(35, 17, -22);
-  scene.add(fill, sun, bounce);
+  scene.add(fill, sun, sun.target, bounce);
+
+  /** Soft room reflections for polished floors, glass and metal. Built once, on first use. */
+  function reflections() {
+    if (scene.environment) return;
+    const generator = new THREE.PMREMGenerator(renderer), studio = new RoomEnvironment();
+    scene.environment = generator.fromScene(studio, .04).texture;
+    scene.environmentIntensity = .42;
+    studio.dispose();
+    generator.dispose();
+  }
+
+  /** Overhead at eye level, so furniture sits on its own shadow; raking light over a cutaway. */
+  function light(eye) {
+    const reach = eye ? 26 : floor.width * .56, focus = eye ? controls.target.clone().lerp(camera.position, .45).setY(0) : new THREE.Vector3();
+    sun.target.position.copy(focus);
+    sun.position.copy(focus).add(eye ? new THREE.Vector3(-5, 40, 7) : new THREE.Vector3(-26, 46, 24));
+    Object.assign(sun.shadow.camera, {left: -reach, right: reach, top: reach, bottom: -reach, near: 1, far: 130});
+    sun.shadow.camera.updateProjectionMatrix();
+    sun.intensity = eye ? 1.55 : 2.1;
+    fill.intensity = eye ? 1.05 : 1.1;
+    fill.groundColor.set(eye ? 0xe6ddd0 : 0xb3a694);
+    scene.background.set(eye ? 0xc4d6e4 : 0x253038);
+    renderer.shadowMap.needsUpdate = true;
+  }
 
   for (const [id, profile] of Object.entries(campusInteriors)) buildingSelect.append(option(profile.name, id));
   let building, floor, saved, opener;
@@ -30,18 +59,20 @@ export function createInteriorView(host, camera, controls, renderer, {onEnter, o
     floor.setEye(eye);
     controls.enableZoom = true;
     controls.minDistance = eye ? .9 : 7;
-    controls.maxDistance = floor.width * 1.75;
+    controls.maxDistance = Math.max(floor.width * 1.75, 60);
     controls.maxPolarAngle = eye ? Math.PI * .61 : Math.PI * .49;
     if (eye) {
       const {position, target} = floor.views[index];
       camera.position.set(position[0] - floor.center.x, position[1], position[2] - floor.center.y);
       controls.target.set(target[0] - floor.center.x, target[1], target[2] - floor.center.y);
     } else {
-      const w = floor.width;
-      controls.target.set(0, .3, 0);
-      camera.position.set(w * .32, w * .89, w * .52);
+      // Look down squarely from the front, far enough back to show the whole floor beside the panel.
+      const {x, y} = floor.size, reach = Math.max(x / 1.12, y * 1.42) + 5, side = camera.aspect > 1 ? -x * .1 : 0;
+      controls.target.set(side, .3, y * .03);
+      camera.position.set(side + reach * .1, reach * .83, reach * .54);
     }
     controls.update();
+    light(eye);
     redraw();
   }
 
@@ -67,12 +98,12 @@ export function createInteriorView(host, camera, controls, renderer, {onEnter, o
     aim();
   }
 
-  function selectBuilding(id) {
+  function selectBuilding(id, start) {
     building = id;
     buildingSelect.value = id;
     const profile = campusInteriors[id];
     floorSelect.replaceChildren(...profile.levels.map(level => option(level.name, level.id)));
-    floorSelect.value = profile.defaultLevel;
+    floorSelect.value = start || profile.defaultLevel;
     selectFloor();
   }
 
@@ -96,6 +127,7 @@ export function createInteriorView(host, camera, controls, renderer, {onEnter, o
     controls.update();
     panel.hidden = true;
     host.classList.remove('interior-open');
+    renderer.shadowMap.needsUpdate = true;
     onExit();
     opener?.focus();
     opener = null;
@@ -111,7 +143,7 @@ export function createInteriorView(host, camera, controls, renderer, {onEnter, o
 
   return {
     get active() { return Boolean(saved); },
-    open(id, button) {
+    open(id, button, start) {
       if (saved) return;
       opener = button;
       saved = {
@@ -126,7 +158,8 @@ export function createInteriorView(host, camera, controls, renderer, {onEnter, o
       renderer.toneMappingExposure = .89;
       host.classList.add('interior-open');
       panel.hidden = false;
-      selectBuilding(id);
+      reflections();
+      selectBuilding(id, start);
       back.focus();
     },
     draw() { renderer.setRenderTarget(null); renderer.render(scene, camera); },
