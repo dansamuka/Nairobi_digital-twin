@@ -24,12 +24,14 @@ export const rectCorners=(r,grow=0)=>[[-1,-1],[1,-1],[1,1],[-1,1]].map(([a,b])=>
 export const wayPoints=e=>e.geometry.map(project);
 export const isRing=e=>e.type==='way'&&e.geometry.length>=4&&e.geometry[0].every((v,i)=>v===e.geometry.at(-1)[i])&&polygonAreaXZ(wayPoints(e))>2;
 
-// Interior arrangement. The stage position was given first-hand by the site owner
-// on 2026-12-28: against the wall straight ahead of the main entrance, with the
-// pool behind it. The only stairs are those before the main entrance. The glazed
-// west side room is read from a photograph. Partition depth, floor height and
-// step sizes are estimates, in metres.
-export const hallLayout={stageWall:'north',partition:4.6,floor:.57,steps:{risers:3,tread:.36,landing:1.35}};
+// Arrangement given first-hand by the site owner on 2026-12-28: the stage is
+// against the wall straight ahead of the main entrance with the pool behind it;
+// 22 steps with a pause between them climb to the entrance; a corridor runs end
+// to end behind it, with a second entrance into the sanctuary; side seats turn
+// 45 degrees to the stage and those by the far edges 90 degrees. The staircase
+// fills the strip seen from overhead. Riser, tread, landing and floor sizes and
+// the partition of the west side room are estimates, in metres.
+export const hallLayout={stageWall:'north',partition:4.6,floor:.2,stairs:{risers:22,rise:.15,tread:.62,landing:2.2,width:10.4,top:4.3},corridor:{door:3.8,ceiling:3.6}};
 
 // Older OSM outlines inside the compound (and the kiosk row in the car park)
 // are replaced by the more detailed digitised layout.
@@ -62,8 +64,8 @@ export function drivenRoads(){
 }
 const church='https://mamlakahillchapelruaka.org/',facade=church+'wp-content/uploads/2026/10/youth-1.jpg',court=church+'wp-content/uploads/2026/12/55617766689_29e0bf95e4_o-scaled.jpg';
 export const landmarks=[
-  {id:'auditorium',name:'Main auditorium',short:'Main auditorium',rect:'auditorium',h:9,use:'Sunday services at 9 am and 12 noon',position:'Digitised from overhead view',photo:'Front, side glazing and stage seen in church photos',notes:'White clear-span hall, about 50 by 28 m in plan. The stage, screens, trusses, curtains and glazed walls follow church photographs. The stage stands against the wall straight ahead of the main entrance, with the pool behind it. The number of rows, the aisles and exact spacing are indicative.',refs:[['Façade photograph',facade],['Stage photograph',church+'wp-content/uploads/2026/10/LADIES.jpg']]},
-  {id:'entrance',name:'Front entrance',short:'Entrance',rect:'portico',h:6.4,use:'Main way into the auditorium',position:'Digitised from overhead view',photo:'Façade seen in church photo',notes:'Buff stone portico with a white sign band, recessed aluminium glazing, steps up to the doors and grass pavers. The number and height of the steps are read from one photograph. The sign is set in a neutral typeface, not the church’s logo.',refs:[['Façade photograph',facade]]},
+  {id:'auditorium',name:'Main auditorium',short:'Main auditorium',rect:'auditorium',h:9,use:'Sunday services at 9 am and 12 noon',position:'Digitised from overhead view',photo:'Front, side glazing and stage seen in church photos',notes:'White clear-span hall, about 50 by 28 m in plan. The stage, screens, trusses, curtains and glazed walls follow church photographs. The stage stands against the wall straight ahead of the main entrance, with the pool behind it. Seats at the sides turn 45° towards the stage and those by the far edges turn 90°. The number of rows, the aisles and exact spacing are indicative.',refs:[['Façade photograph',facade],['Stage photograph',church+'wp-content/uploads/2026/10/LADIES.jpg']]},
+  {id:'entrance',name:'Front entrance',short:'Entrance',rect:'portico',h:6.4,use:'Main way into the auditorium',position:'Digitised from overhead view',photo:'Staircase, gates and façade seen in photos',notes:'Twenty-two granite steps, with a landing halfway, climb from the road to a buff stone portico with a white sign panel and folding laser-cut gates. Behind the glass doors a corridor runs the full length of the hall, and a second entrance leads into the sanctuary. The step count and corridor were given by the site owner; step sizes and the resulting rise of about 3.3 m are estimates. The sign uses a neutral typeface and leaves out the church’s emblem.',refs:[['Façade photograph',facade]]},
   {id:'canopy',name:'Tensile canopy',short:'Canopy',poly:'canopy',h:7,use:'Shaded space between the auditorium, pool and gardens',position:'Digitised from overhead view',photo:'Overhead view only',notes:'White two-peak membrane. The outline is digitised; peak heights and pole positions are estimated.',refs:[]},
   {id:'pool',name:'Pool terrace',short:'Pool',poly:'pool',h:.6,use:'Swimming pool and paved terrace',position:'Digitised from overhead view',photo:'Overhead view only',notes:'The figure-of-eight pool, small splash pool, terrace and three poolside roofs follow the overhead view. Furniture is indicative.',refs:[]},
   {id:'mainbuilding',name:'Tiled main building',short:'Main building',rect:'hall',h:10,use:'Halls, offices and classrooms (use not confirmed)',position:'Digitised from overhead view',photo:'Roof and eaves seen in church photos',notes:'Formerly Herisquare Lounge, converted into a church around 2016. A cluster of hipped clay-tile roofs; roof lines are simplified, and wall openings are indicative.',refs:[['Conversion news report','https://hivisasa.com/posts/church-buys-famous-nightclub-converts-it-into-a-chapel']]},
@@ -71,12 +73,14 @@ export const landmarks=[
   {id:'carpark',name:'East car park',short:'Car park',poly:'carPark',h:.5,use:'Parking east of the chapel (ownership not confirmed)',position:'Digitised from overhead view',photo:'Overhead view only',notes:'Bay markings and small trees follow the overhead view. Parked cars are illustrative.',refs:[]},
   {id:'tworivers',name:'Two Rivers Mall',short:'Two Rivers Mall',way:MALL_WAY,h:21,use:'Shopping mall opposite the chapel',position:'OpenStreetMap outline',photo:'Not modelled in detail',notes:'Mapped outline with an estimated height and an illustrative façade, included as context for the view south.',refs:[]}
 ];
+// Heights are above the chapel terrace.
 export const presets=[
   {name:'Whole compound',target:[-26,2,-12],eye:[-78,74,88]},
-  {name:'Front entrance',on:'portico',target:[.5,3.2,0],eye:[-7.5,2.1,18]},
+  {name:'Grand staircase',on:'portico',target:[.2,1.9,2],eye:[-4.6,-1.2,27]},
   {name:'Garden courtyard',at:'gardenMain',target:[4,2,-10],eye:[-13,3.2,7]},
   {name:'Pool & canopy',at:'pool',target:[6,1.6,6],eye:[-19,8,-16]},
-  {name:'Inside the auditorium',on:'auditorium',target:[-.4,2.7,-12],eye:[2.2,3.5,12.4],inside:true},
+  {name:'Entrance corridor',on:'auditorium',target:[4,1.55,15.7],eye:[-17,1.9,16.6],inside:true},
+  {name:'Inside the auditorium',on:'auditorium',target:[-.4,2.3,-12],eye:[1.6,3.5,13.6],inside:true},
   {name:'From Northern Bypass',target:[-62,3,-6],eye:[-128,13,66]},
   {name:'Towards Two Rivers',target:[10,0,130],eye:[-75,88,-175]}
 ];

@@ -9,14 +9,16 @@ Tab: **Mamlaka Hill Chapel, Ruaka** (direct link `#mamlaka-ruaka`). Code: `src/m
 | Location | Chapel pin on OpenStreetMap (node 5327933217), cross-checked with the Waze listing and the church's own directions | High |
 | Surrounding buildings, roads, water, woodland | OpenStreetMap snapshot, 2026-12-28 (`data/mhc-osm-snapshot.json`) | Mapped |
 | Auditorium, canopy, pool, tiled buildings, lawns, hedges, car park | Read by eye from an overhead view at about 0.31 m per pixel (`scripts/build-mhc-site.py` -> `data/mhc-site.json`) | About 1-2 m in plan |
-| Entrance façade, sign band, glazing, grass pavers | Church photograph | Good likeness; sizes estimated |
+| Portico, sign panel, folding laser-cut gates, planters, palms | Church photograph and two photographs from the site owner | Good likeness; sizes estimated. Neutral typeface, no church emblem; the gates’ tree pattern is our own drawing |
 | Tiled roofs, white fascias, timber cladding, hedges, palms | Church photograph of the courtyard | Good likeness; sizes estimated |
 | Stage against the wall facing the main entrance, pool behind it; no stairs except at the main entrance | First-hand description from the site owner, 2026-12-28 | High |
 | Stage, screens, truss, chairs, curtains | Church photographs of the interior | Good likeness; sizes and number of rows indicative |
-| Entrance steps | Façade photograph shows two step edges and the door sill | Three risers of 15 cm modelled; count and height to be confirmed on site |
+| Grand staircase: 22 steps in two flights of 11 with a landing | Step count and pause from the site owner, 2026-12-28; finishes from his photographs; plan strip from the overhead view | Count high; 15 cm risers, 62 cm treads and a 2.2 m landing are estimates |
+| Corridor end to end behind the entrance, solid wall, second entrance to the sanctuary | First-hand description from the site owner | Arrangement high; width, finishes, high-level windows and furniture are illustrative |
+| Side seats turned 45° to the stage, those by the far edges 90° | First-hand description from the site owner | Arrangement high; block sizes and numbers indicative |
 | West side room | Seen through the glazed partition | Depth estimated |
 | All heights and roof pitches | Estimated | Low |
-| Ground levels | Flat; no elevation data used | Not modelled |
+| Ground levels | Chapel terrace raised about 3.2 m, worked out from the 22 steps; no elevation data used | Bank shape and how the rise fades into the surroundings are assumptions |
 | Uses of individual buildings, car park ownership | Not confirmed | Low |
 | Windows on unseen walls, furniture, vehicles, people | Illustrative | None |
 
