@@ -1,6 +1,7 @@
+#!/usr/bin/env python3
 """Build the offline campus snapshot from an OSM 0.6 XML map download.
 
-Usage: python scripts/extract-campus-osm.py /path/to/area.osm YYYY-MM-DD
+Usage: python scripts/extract-campus-osm.py /path/to/area.osm YYYY-MM-DD [output.json]
 Download URL and display bounds are deliberately distinct: complete ways that
 cross the display boundary are retained, not invented or truncated in the data.
 """
@@ -12,7 +13,13 @@ import xml.etree.ElementTree as ET
 
 BOUNDS = (-1.2829, 36.8095, -1.2758, 36.8205)
 URL = "https://api.openstreetmap.org/api/0.6/map?bbox=36.8090,-1.2850,36.8220,-1.2750"
+if len(sys.argv) not in (3, 4):
+    raise SystemExit(__doc__)
 root = ET.parse(sys.argv[1]).getroot()
+raw_bounds = root.find("bounds")
+expected = (-1.2850,36.8090,-1.2750,36.8220)
+if raw_bounds is None or any(abs(float(raw_bounds.attrib[k])-v)>1e-7 for k,v in zip(("minlat","minlon","maxlat","maxlon"),expected)):
+    raise ValueError(f"Expected OSM download bounds {expected}; source URL would otherwise be incorrect")
 extracted = datetime.date.fromisoformat(sys.argv[2]).isoformat()
 nodes = {int(n.attrib["id"]): n for n in root.findall("node")}
 ways = {int(w.attrib["id"]): w for w in root.findall("way")}
@@ -22,7 +29,7 @@ def tags(e):
     keys = {"name", "short_name", "alt_name", "building", "building:part", "building:levels",
             "building:colour", "building:material", "height", "min_height", "roof:height",
             "roof:shape", "roof:colour", "roof:material", "roof:direction", "roof:orientation",
-            "place", "landuse", "leisure", "natural", "amenity", "highway", "footway", "junction",
+            "place", "landuse", "leisure", "sport", "natural", "amenity", "highway", "footway", "junction",
             "surface", "bridge", "tunnel", "layer", "level", "covered", "lanes", "oneway",
             "width", "sidewalk", "sidewalk:left", "sidewalk:right", "crossing", "crossing:markings",
             "barrier", "area", "access", "service", "operator", "type", "backrest", "armrest",
@@ -63,7 +70,7 @@ for i in sorted(selected):
     if len(g) >= 2:
         elements.append({"type":"way","id":i,"version":int(w.attrib["version"]),"tags":tags(w),"geometry":g})
 metadata = {"source":"OpenStreetMap API 0.6 map extract","sourceUrl":URL,"extracted":extracted,"license":"ODbL-1.0","attribution":"© OpenStreetMap contributors","licenseUrl":"https://www.openstreetmap.org/copyright","bbox":list(BOUNDS),"selection":"Campus and adjacent blocks; mapped buildings and building relations, road/footpath alignments, landscape, benches, crossings and covered structures; full way geometry preserved."}
-p = pathlib.Path(__file__).resolve().parents[1] / "data/campus-osm-snapshot.json"
+p = pathlib.Path(sys.argv[3]) if len(sys.argv)==4 else pathlib.Path(__file__).resolve().parents[1] / "data/campus-osm-snapshot.json"
 def compact(o): return json.dumps(o, ensure_ascii=False, separators=(",", ":"))
 p.write_text('{"metadata":'+compact(metadata)+',\n"elements":[\n'+',\n'.join(map(compact,elements))+'\n],\n"relations":'+compact(relations)+'}\n', encoding="utf-8")
 print(f"{len(elements)} features; {len(relations)} building relations; {p.stat().st_size} bytes")
