@@ -32,6 +32,10 @@ Other buildings are interpretive campus-style architecture. Building facade bay 
 
 What still limits realism is source data rather than rendering: surveyed facade photographs for textures, a complete tree survey, and terrain. None of these is invented here.
 
+## Building-specific architecture
+
+Generic facades have been replaced for the main buildings. See [the architectural study](UON_ARCHITECTURE.md) for what each photograph shows and what is still assumed. It supersedes the Towers, Gandhi Wing, Education, library, Administration and Taifa Hall rows in the table below, and the earlier fountain silhouette.
+
 ## Roof and Fountain of Knowledge study
 
 The roof study replaces the generic rooftop boxes with eight individual, footprint-clipped forms. The [university's main-campus aerial photograph](https://humanresource.uonbi.ac.ke/) and [labelled building gallery](https://finance.uonbi.ac.ke/index.php/node/576) are the primary context. The gallery image links and the [JKML aerial archive entry](https://erepository.uonbi.ac.ke/items/ae4c210c-47f6-473c-a1e7-4b80bda6d713) could not all be retrieved as images, so the available aerial photograph and accessible photographs were used rather than claiming verification of the exact rooftop plans.
