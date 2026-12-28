@@ -14,7 +14,8 @@ const outlineArea = points => points.reduce((sum, point, i) => sum + cross(point
 function mappedRing(id) {
   const way = spatialSnapshot.elements.find(element => element.id === id && isRing(element));
   if (!way) throw new Error(`Missing mapped interior envelope ${id}`);
-  return ringPoints(way);
+  // Published floor plans were fitted to the original mapped outline.
+  return ringPoints({...way, geometry: way.mappedGeometry || way.geometry});
 }
 
 export function interiorEnvelope(id, kind) {

@@ -9,7 +9,7 @@ import {buildMechanical,buildAmerican,buildCivil,buildFaculty,buildLabs,buildPol
 
 const BASE=.20;
 export const architecture={
-  towers:{summary:'Two pale panel-clad slabs flank a recessed centre of blue glass strips and balconied floors; curved podium front with an orange terrace, taller east core and hexagonal helipad.',confidence:'Photo-referenced south front and roof; north front adapted from an aerial'},
+  towers:{summary:'Two pale panel-clad slabs flank a recessed centre of blue glass strips and balconied floors; curved podium front with an orange terrace, taller east core and octagonal helipad.',confidence:'Photo-referenced south front and roof; north front adapted from an aerial'},
   admin:{summary:'Eight folded gables on tapered pebble-faced piers, hexagonal glazed bays, green soffits, cantilevered sunshades and a continuous entrance canopy.',confidence:'Photo-referenced court front; rear front assumed to repeat it'},
   gandhi:{summary:'Five storeys of white spandrel bands and ribbon windows, terracotta-panelled wing ends, ochre stair blocks, fin clerestory and low pale gabled roofs.',confidence:'Photo-referenced from the court, the lawn and two aerials'},
   education:{summary:'Three white storeys on an open ground-floor arcade, projecting fins with horizontal louvres, perforated end panels, light-blue roof.',confidence:'Photo-referenced east and south fronts; west front assumed similar'},
@@ -171,7 +171,7 @@ function buildAdmin(m){
   const sides=m.edges(); // Mapped walls, before the frame winding is applied.
   m.sign=1; // Frame rectangles run u then v, whatever the source winding.
   const {frame:f,h}=m,{u0,v0,v1,world}=f,V=v1-v0,bays=8,rise=1.75,over=1.7,thick=.26;
-  // The mapped plan is not a rectangle: the Towers stand in a recess at the west end.
+  // The Towers stand just beyond the west end, so nothing projects from that wall.
   const plan=f.local.map(p=>({u:p.u-u0,v:p.v-v0})),onFront=p=>p.v<.3,onRear=p=>p.v>V-.3;
   const west=Math.max(...plan.filter(p=>onFront(p)||onRear(p)).map(p=>p.u)),s0=.15,U=west-.3,B=U/bays;
   const c=(u,v)=>world(u0+s0+u,v0+v),q=(p,y)=>{const w=world(u0+p.u,v0+p.v);return [w.x,y+BASE,w.z];};
@@ -228,8 +228,10 @@ function buildAdmin(m){
   // Side walls follow every mapped corner and rise to the folded roof.
   plan.forEach((a,i)=>{
     const b=plan[(i+1)%plan.length],e=sides[i];if(onFront(a)&&onFront(b)||onRear(a)&&onRear(b))return;
-    const line=split(a,b);let t=0;for(let j=1;j<line.length;j++){const [k,l]=[line[j-1],line[j]],w=Math.hypot(l.u-k.u,l.v-k.v);m.quad('brown',q(k,0),q(l,0),q(l,top(l)-.1),q(k,top(k)-.1),[[t,0],[t+w,0],[t+w,h],[t,h]]);t+=w;}
-    if(e.len>2&&!m.abuts(e))for(let t=.6;t<e.len-.3;t+=1.05)e.put('timber',t,h/2+1.3,.10,h-2.8,.16,.06);
+    const line=split(a,b);let t=0;for(let j=1;j<line.length;j++){const [k,l]=[line[j-1],line[j]],w=Math.hypot(l.u-k.u,l.v-k.v);m.quad(k.u>U/2?'pebble':'brown',q(k,0),q(l,0),q(l,top(l)-.1),q(k,top(k)-.1),[[t,0],[t+w,0],[t+w,h],[t,h]]);t+=w;}
+    if(a.u<U/2&&e.len>2&&!m.abuts(e))for(let t=.6;t<e.len-.3;t+=1.05)e.put('timber',t,h/2+1.3,.10,h-2.8,.16,.06);
+    // The west wall is pebble-faced with small scattered openings.
+    if(a.u>U/2)for(let n=0;n<34;n++)e.put('glass',1.2+(n*7.31)%Math.max(1,e.len-2.4),4.8+(n*3.37)%(h-6.2),.34,.34,.08,.0,new THREE.Color(.5,.52,.5));
   });
   for(const [u,v] of [[0,.45],[0,V-.45],[U,.45],[U,V-.45]]){const p=c(u,v);m.box('pebble',[p.x,h/2,p.z],[.6,h-.3,.9],f.angle);}
   const court=nearest([m.edge(c(0,0),c(U,0)),m.edge(c(U,V),c(0,V))],15,12);
@@ -391,13 +393,11 @@ function towerFront(m,e,{y0,y1,floors,strips=4}){
 }
 function buildTowers(m){
   const p=m.points,h=m.h,podium=19.5,crown=h-4;
-  // Shaft: mapped tower part without the low curved podium front.
-  const shaft=[...p.slice(0,16),p[20],p[21]],low=[p[15],p[16],p[17],p[18],p[19],P(-14.7,-44),P(14.9,-44)];
-  const west=[p[0],p[1],p[20],p[21]],east=[p[9],p[10],p[11],p[12],p[13],p[14],p[15],P(9.4,-41.1),P(12.6,-57)];
-  // Below the podium roof the shaft keeps to the mapped corners beside Education and Administration.
-  m.prism('panel',[...p.slice(0,17),p[19],p[20],p[21]],0,podium,{top:null});m.prism('panel',shaft,podium,h,{top:'roofGrey'});
-  const centre=m.edge(p[15],p[20]);const c0=centre.at(5.6),c1=centre.at(centre.len-.4);
-  const front=m.edge(c0,c1),back=m.edge(p[4],p[7]);
+  // Plan corners run clockwise from the north-west; 10–15 are the low curved front.
+  const inner=[P(8.4,-43.9),P(8.1,-45.4),P(-20.6,-45.9)],shaft=[...p.slice(0,10),...inner,p[16],p[17]],low=[...p.slice(10,16),P(-20.5,-47),P(8.2,-47)];
+  const west=[p[0],p[1],p[2],p[3],inner[2],p[16],p[17]],east=[...p.slice(4,10),inner[0],inner[1]],core=[P(10.5,-58.4),P(16.1,-55.4),p[7],p[8],P(14.4,-45.8),P(7.9,-48.8)];
+  m.prism('panel',shaft,0,h,{top:'roofGrey'});
+  const front=m.edge(inner[1],inner[2]),back=m.edge(p[3],p[4]);
   front.put('brown',front.len/2,podium+2.2,front.len,4.4,.6,-.25);for(let k=0;k<3;k++)for(let j=0;j<4;j++)front.pane(front.len*(.155+k*.295+(j-.5)*.055),podium+2.1,front.len*.052,3.7,.1,[.05,.18,.30]);
   towerFront(m,front,{y0:podium+4.4,y1:crown,floors:14});
   towerFront(m,back,{y0:podium+4.4,y1:crown,floors:14});
@@ -412,10 +412,10 @@ function buildTowers(m){
     const cols=e.len>12?3:e.len>5.5?2:1,floor=m.abuts(e)?podium+1.6:podium-14; // No windows into the podium.
     for(let j=0;j<cols;j++)for(let y=floor;y<h-4;y+=2.95){const t=cols===1?e.len/2:1.3+(e.len-2.6)*j/(cols-1);e.put('dark',t,y,1.05,1.15,.10,.02);e.pane(t,y,.88,.98,.05,[.06,.17,.27]);}
   }
-  m.prism('panel',east,h-.2,h+3.8,{top:'roofGrey'});m.parapet(shaft,h,.9,.3,'panel');
+  m.prism('panel',core,h-.2,h+3.8,{top:'roofGrey'});m.parapet(shaft,h,.9,.3,'panel');
   // Curved three-tier front with coping bands and an orange terrace.
-  m.prism('panel',low,4.4,podium,{top:'terrace',bottom:'panel'});m.parapet(low.slice(0,5).concat(low.slice(5)),podium,.9,.35,'panel');
-  for(let i=0;i<4;i++){
+  m.prism('panel',low,4.4,podium,{top:'terrace',bottom:'panel'});m.parapet(low,podium,.9,.35,'panel');
+  for(let i=0;i<5;i++){
     const e=m.edge(low[i],low[i+1]);if(e.len<1)continue;
     // Coping bands turn nearly flush where Administration and Education stand close by.
     const cells=Math.ceil((e.len+.8)/.5),cw=(e.len+.8)/cells,tight=Array.from({length:cells},(_,k)=>m.clearance(e,-.4+cw*(k+.5))<1.5);
@@ -426,16 +426,16 @@ function buildTowers(m){
     for(let j=0;j<n;j++)for(const y of [8.1,15.2]){const t=e.len*(j+.5)/n,w=Math.min(3,e.len/n*.55);e.put('brown',t,y,w,4.6,.08,.05);e.pane(t,y-1.35,w*.8,1.5,.12);}
     for(let t=.6;t<e.len;t+=3.4){const q=e.at(t,-.7);m.column('panel',q.x,q.z,0,4.4,.42);}
   }
-  // Helipad: hexagonal deck, brown soffit and blue mesh edge.
-  const hx=-1.5,hz=-50,R=8.2,ring=r=>Array.from({length:6},(_,i)=>P(hx+Math.cos(i*Math.PI/3+.18)*r,hz+Math.sin(i*Math.PI/3+.18)*r));
+  // Helipad: octagonal deck, brown soffit and blue mesh edge.
+  const hx=-10.3,hz=-54.6,R=9.6,ring=r=>Array.from({length:8},(_,i)=>P(hx+Math.cos((i+.5)*Math.PI/4+.03)*r,hz+Math.sin((i+.5)*Math.PI/4+.03)*r));
   m.prism('panel',ring(4.2),h,h+2.6);m.prism('timber',ring(R),h+2.7,h+3.5,{top:'roofGrey',bottom:'timber'});
-  const deck=ring(R),rail=ring(R+1.5);deck.forEach((a,i)=>{const j=(i+1)%6,b=deck[j],ra=rail[i],rb=rail[j];m.quad('steel',[a.x,h+3.5+BASE,a.z],[b.x,h+3.5+BASE,b.z],[rb.x,h+4.25+BASE,rb.z],[ra.x,h+4.25+BASE,ra.z],[[0,0],[1,0],[1,1],[0,1]]);
+  const deck=ring(R),rail=ring(R+1.5);deck.forEach((a,i)=>{const j=(i+1)%8,b=deck[j],ra=rail[i],rb=rail[j];m.quad('steel',[a.x,h+3.5+BASE,a.z],[b.x,h+3.5+BASE,b.z],[rb.x,h+4.25+BASE,rb.z],[ra.x,h+4.25+BASE,ra.z],[[0,0],[1,0],[1,1],[0,1]]);
     const e=m.edge(ra,rb);e.put('blue',e.len/2,h+4.25,e.len,.14,.14,0);});
 }
 function insideRing(q,ring){let yes=false;for(let i=0,j=ring.length-1;i<ring.length;j=i++){const a=ring[i],b=ring[j];if((a.z>q.z)!==(b.z>q.z)&&q.x<(b.x-a.x)*(q.z-a.z)/(b.z-a.z)+a.x)yes=!yes;}return yes;}
 
 function buildPodium(m){
-  const h=m.h;m.prism('panel',m.points,0,h,{top:'roofGrey'});
+  podiumBlock(m);const h=m.h;m.prism('panel',m.points,0,h,{top:'roofGrey'});
   const all=m.edges();
   for(const [i,e] of all.entries()){
     if(m.abuts(e))continue; // The Towers rise straight from this side.
@@ -447,6 +447,12 @@ function buildPodium(m){
       e.put('panel',band.t,(h-1)*(f+1)/fl,band.w,.42,.5,.16);
     }
   }
+}
+function podiumBlock(m){
+  // Taller east block, seen above Administration's roof from the Great Court.
+  const ring=[P(23.6,-76.4),P(31.8,-72.3),P(29.2,-60.8),P(21.6,-61.8)],top=25,sign=m.sign;m.prism('panel',ring,m.h,top,{top:'roofGrey'});
+  m.sign=ring.reduce((s,a,i)=>{const b=ring[(i+1)%4];return s+a.x*b.z-b.x*a.z;},0)>=0?1:-1;m.parapet(ring,top,.6,.3,'panel');
+  for(const e of m.edges(ring)){e.put('brown',e.len*.3,top-3,1.9,1.9,.08,.02);e.pane(e.len*.3,top-3.2,1.5,1.3,.07);}m.sign=sign;
 }
 function buildLink(m){
   m.prism('inside',m.points,0,m.h,{top:'roofGrey'});
