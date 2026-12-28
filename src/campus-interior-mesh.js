@@ -1,12 +1,11 @@
 import * as THREE from 'three';
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { campusInteriors } from './campus-interior-data.js';
 import { isRing, ringPoints, spatialSnapshot } from './campus-spatial.js';
+import {
+  FloorMesh, P, cabinet, chair, computer, desk, distance, dogleg, lerp, next, perimeter, person, plant, room, shot, table, toilets, troffer, vary, wall,
+} from './campus-interior-kit.js';
+import { buildCivil, buildCivilLabs } from './campus-interior-civil.js';
 
-const P = (x, z) => ({x, z});
-const next = (ring, i) => ring[(i + 1) % ring.length];
-const lerp = (a, b, t) => P(THREE.MathUtils.lerp(a.x, b.x, t), THREE.MathUtils.lerp(a.z, b.z, t));
-const distance = (a, b) => Math.hypot(b.x - a.x, b.z - a.z);
 const cross = (a, b) => a.x * b.z - a.z * b.x;
 const sub = (a, b) => P(a.x - b.x, a.z - b.z);
 const outlineArea = points => points.reduce((sum, point, i) => sum + cross(point, next(points, i)), 0);
@@ -20,10 +19,12 @@ function mappedRing(id) {
 
 export function interiorEnvelope(id, kind) {
   const {ways} = campusInteriors[id];
-  const envelope = id === 'library' ? 'library' : ['parking', 'lobby', 'lecture', 'dining', 'auditorium'].includes(kind) ? 'podium' : 'tower';
+  const envelope = id === 'library' ? 'library' : id === 'civil' ? (kind === 'laboratory' ? 'labs' : 'civil')
+    : ['parking', 'lobby', 'lecture', 'dining', 'auditorium'].includes(kind) ? 'podium' : 'tower';
   const world = mappedRing(ways[envelope]);
   const axis = envelope === 'podium' ? mappedRing(ways.axis) : world;
-  const [a, b] = {library: [14, 13], podium: [2, 9], tower: [4, 7]}[envelope];
+  // Origin and x-axis corners. The Civil Block and laboratories put their road side at the greatest z.
+  const [a, b] = {library: [14, 13], podium: [2, 9], tower: [4, 7], civil: [0, 3], labs: [3, 2]}[envelope];
   const origin = axis[a], direction = sub(axis[b], origin), length = distance(origin, axis[b]);
   const u = direction.x / length, v = direction.z / length;
   const ring = world.map(point => {
@@ -31,15 +32,6 @@ export function interiorEnvelope(id, kind) {
     return P(x * u + z * v, z * u - x * v);
   });
   return {ring, envelope};
-}
-
-function contains(ring, {x, z}) {
-  let inside = false;
-  ring.forEach((a, i) => {
-    const b = next(ring, i);
-    if ((a.z > z) !== (b.z > z) && x < a.x + (b.x - a.x) * (z - a.z) / (b.z - a.z)) inside = !inside;
-  });
-  return inside;
 }
 
 function insetLine(ring, index, inset) {
@@ -58,234 +50,34 @@ export function libraryAtrium(ring) {
   return [intersection(west, north), intersection(north, east), intersection(east, west)];
 }
 
-const shades = {
-  ivory: [0xd1c9b9, .76], concrete: [0x98948a, .86], tile: [0xe2cfad, .38], greyTile: [0xc4c5b8, .48],
-  plaster: [0xebe5d7, .82], white: [0xf5eee3, .66], dark: [0x252b2d, .8], steel: [0x69767b, .44],
-  timber: [0x8d5332, .52], paleWood: [0xc49266, .55], walnut: [0x533025, .63], redFrame: [0x863638, .55],
-  ruby: [0xab1f29, .9], carpet: [0x222a47, 1], lecture: [0x425463, .94], glass: [0xb4d6dd, .32],
-  paper: [0xe5d8b9, .86], green: [0x476251, .86], blue: [0x3a6582, .8], gold: [0xb5894c, .6],
-  bright: [0xf3f2e7, .52], amber: [0xffd498, .45], black: [0x151c23, .75], foliage: [0x3f6848, .92],
-};
-
-function tileTexture() {
-  const pixels = new Uint8Array(64 * 64 * 4);
-  for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) {
-    const line = x === 0 || y === 0;
-    const value = line ? 166 : 237 + Math.round(10 * Math.sin((y + x * .45) * .29 + Math.cos(x * .25)));
-    pixels.set([value, value, value, 255], (y * 64 + x) * 4);
+/** Double-sided library stack: oak end panels, white steel shelves, blue call-number plates. */
+function stack(m, x, z, length, {archive = false, range = ''} = {}) {
+  const end = archive ? 'greySteel' : 'oakEnd', bays = Math.round(length / 1.2), books = ['bookBrown', 'bookNavy', 'bookRed', 'bookGreen', 'bookBlack', 'bookBlue', 'bookCream', 'bookWine'];
+  for (let bay = 0; bay <= bays; bay++) {
+    const px = x + (bay / bays - .5) * length, outer = bay === 0 || bay === bays;
+    m.box(outer ? end : 'white', px, outer ? 1.06 : 1.02, z, outer ? .045 : .02, outer ? 2.12 : 2.04, outer ? .58 : .5);
   }
-  const texture = new THREE.DataTexture(pixels, 64, 64);
-  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
-  texture.magFilter = THREE.LinearFilter;
-  texture.minFilter = THREE.LinearMipmapLinearFilter;
-  texture.generateMipmaps = true;
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.needsUpdate = true;
-  return texture;
-}
-
-class FloorMesh {
-  constructor(ring, eye) {
-    this.ring = ring;
-    this.root = new THREE.Group();
-    this.enclosure = new THREE.Group();
-    this.enclosure.visible = eye;
-    this.root.add(this.enclosure);
-    this.materials = new Map();
-    this.batches = new Map();
-    this.geometries = {
-      box: new THREE.BoxGeometry(1, 1, 1), round: new THREE.CylinderGeometry(.5, .5, 1, 18),
-      cushion: new RoundedBoxGeometry(1, 1, 1, 1, .17),
-    };
+  for (const side of [-1, 1]) {
+    m.box('blue', x + side * (length / 2 + .035), 1.98, z, .02, .13, .5);
+    if (range) m.sign(range, x + side * (length / 2 + .048), 1.98, z, .46, .11, {facing: side * Math.PI / 2, ground: '#2f6f9d'});
   }
-
-  material(key) {
-    if (!this.materials.has(key)) {
-      const [color, roughness] = shades[key];
-      const material = new THREE.MeshStandardMaterial({color, roughness, side: THREE.DoubleSide});
-      if (key === 'tile' || key === 'greyTile') material.map = tileTexture();
-      if (key === 'glass') Object.assign(material, {transparent: true, opacity: .24, depthWrite: false});
-      if (key === 'bright' || key === 'amber') {material.emissive.set(color); material.emissiveIntensity = .7;}
-      this.materials.set(key, material);
-    }
-    return this.materials.get(key);
-  }
-
-  part(key, position, scale, rotation = 0, overhead = false, primitive = 'box') {
-    const id = `${key}/${overhead}/${primitive}`;
-    if (!this.batches.has(id)) this.batches.set(id, {key, overhead, primitive, parts: []});
-    this.batches.get(id).parts.push({position, scale, rotation});
-  }
-
-  box(key, x, y, z, width, height, depth, rotation = 0, overhead = false) {
-    this.part(key, [x, y, z], [width, height, depth], rotation, overhead);
-  }
-
-  round(key, x, y, z, diameter, height, overhead = false) {
-    this.part(key, [x, y, z], [diameter, height, diameter], 0, overhead, 'round');
-  }
-
-  edge(key, a, b, y, height, depth, overhead = false) {
-    const center = lerp(a, b, .5);
-    this.box(key, center.x, y, center.z, distance(a, b), height, depth, Math.atan2(a.z - b.z, b.x - a.x), overhead);
-  }
-
-  mesh(key, geometry, overhead = false) {
-    const mesh = new THREE.Mesh(geometry, this.material(key));
-    (overhead ? this.enclosure : this.root).add(mesh);
-  }
-
-  beam(key, from, to, h, d, overhead) {
-    const a = new THREE.Vector3(...from), b = new THREE.Vector3(...to), direction = b.clone().sub(a);
-    const geometry = new THREE.BoxGeometry(direction.length(), h, d);
-    geometry.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(1, 0, 0), direction.normalize()));
-    a.lerp(b, .5);
-    geometry.translate(a.x, a.y, a.z);
-    this.mesh(key, geometry, overhead);
-  }
-
-  slab(key, ring, y, depth, holes = [], overhead = false) {
-    const path = points => points.map(({x, z}) => new THREE.Vector2(x, -z));
-    const shape = new THREE.Shape(path(ring));
-    shape.holes = holes.map(hole => new THREE.Path(path(hole)));
-    const g = new THREE.ExtrudeGeometry(shape, {depth, bevelEnabled: false});
-    g.rotateX(-Math.PI / 2).translate(0, y - depth, 0);
-    const uv = g.attributes.uv, p = g.attributes.position;
-    for (let i = 0; i < uv.count; i++) uv.setXY(i, p.getX(i) / .65, p.getZ(i) / .65);
-    this.mesh(key, g, overhead);
-  }
-
-  fits(x, z, margin = .45, hole = []) {
-    return [-margin, margin].every(dx => [-margin, margin].every(dz => {
-      const point = P(x + dx, z + dz);
-      return contains(this.ring, point) && !contains(hole, point);
-    }));
-  }
-
-  finish() {
-    const transform = new THREE.Object3D();
-    for (const {key, overhead, primitive, parts} of this.batches.values()) {
-      const mesh = new THREE.InstancedMesh(this.geometries[primitive], this.material(key), parts.length);
-      mesh.name = key;
-      parts.forEach(({position, scale, rotation}, i) => {
-        transform.position.set(...position);
-        transform.scale.set(...scale);
-        transform.rotation.y = rotation;
-        transform.updateMatrix();
-        mesh.setMatrixAt(i, transform.matrix);
-      });
-      mesh.instanceMatrix.needsUpdate = true;
-      (overhead ? this.enclosure : this.root).add(mesh);
-    }
-    return this.root;
-  }
-
-  dispose() {
-    const geometries = new Set(Object.values(this.geometries));
-    this.root.traverse(node => {
-      if (node.geometry) geometries.add(node.geometry);
-      if (node.isInstancedMesh) node.dispose();
-    });
-    geometries.forEach(geometry => geometry.dispose());
-    for (const material of this.materials.values()) { material.map?.dispose(); material.dispose(); }
-  }
-}
-
-function perimeter(m, {height = 3.35, rail = .6, frame = 'steel', glazing = true, doors = []} = {}) {
-  m.ring.forEach((a, i) => {
-    const b = next(m.ring, i), length = distance(a, b), count = Math.max(1, Math.round(length / 2.6));
-    for (let bay = 0; bay < count; bay++) {
-      const left = lerp(a, b, bay / count), right = lerp(a, b, (bay + 1) / count);
-      const door = doors.includes(i) && bay === Math.floor(count / 2);
-      if (!door) m.edge('ivory', left, right, rail / 2, rail, .31);
-      m.edge(glazing ? 'glass' : 'plaster', left, right, (height + rail) / 2, height - rail, .16, true);
-      m.round(frame, left.x, height / 2, left.z, .09, height, true);
-    }
-    if (glazing) m.edge(frame, a, b, height - .10, .10, .16, true);
-  });
-}
-
-function chair(m, x, z, {y = 0, color = 'dark', facing = 0, theatre = false} = {}) {
-  const scale = theatre ? .53 : .43;
-  const offset = theatre ? .22 : .17;
-  const shape = theatre ? 'cushion' : 'box';
-  m.part(color, [x, y + .44, z], [scale, .105, .43], facing, false, shape);
-  m.part(color, [x + Math.sin(facing) * offset, y + .69, z + Math.cos(facing) * offset], [scale, .48, .11], facing, false, shape);
-  if (theatre) {
-    m.box('black', x, y + .205, z, .13, .41, .125, facing);
-    for (const side of [-1, 1]) m.box('black', x + Math.cos(facing) * side * .272, y + .54, z - Math.sin(facing) * side * .272, .068, .095, .49, facing);
-  } else {
-    for (const dx of [-.17, .17]) for (const dz of [-.16, .16]) {
-      m.box('black', x + dx * Math.cos(facing) + dz * Math.sin(facing), y + .2, z - dx * Math.sin(facing) + dz * Math.cos(facing), .045, .4, .045, facing);
+  for (let tier = 0; tier < 6; tier++) {
+    const y = .12 + tier * .385;
+    m.box('white', x, y, z, length, .022, .52);
+    if (tier === 5) continue;
+    for (const side of [-1, 1]) {
+      let run = -length / 2 + .06;
+      for (let n = 0; run < length / 2 - .12; n++) {
+        const seed = n * 1.7 + tier * 13.1 + side * 5 + x * 3.3 + z * 1.9, w = archive ? .22 + vary(seed) * .12 : .08 + vary(seed) * .17;
+        if (run + w > length / 2 - .05) break;
+        if (vary(seed + 4) > .1) {
+          const h = archive ? .27 : .2 + vary(seed + 1) * .09;
+          m.box(archive ? 'paper' : books[Math.floor(vary(seed + 2) * 8)], x + run + w / 2, y + .012 + h / 2, z + side * .145, w - .008, h, .19 + vary(seed + 3) * .03);
+        }
+        run += w;
+      }
     }
   }
-}
-
-function table(m, x, z, w, d, {color = 'paleWood', seats = 2, dividers = false, computers = false} = {}) {
-  m.box(color, x, .75, z, w, .09, d);
-  for (const end of [-1, 1]) for (const side of [-1, 1]) m.box('black', x + end * (w / 2 - .12), .35, z + side * (d / 2 - .11), .055, .7, .055);
-  if (dividers) m.box(color, x, 1.02, z, w, .45, .047);
-  for (let i = 0; i < seats; i++) {
-    const px = x + ((i + .5) / seats - .5) * w;
-    chair(m, px, z + d / 2 + .35);
-    chair(m, px, z - d / 2 - .35, {facing: Math.PI});
-    if (computers) {
-      m.box('black', px, 1.04, z + .04, .48, .31, .065);
-      m.box('blue', px, 1.04, z + .079, .42, .25, .018);
-      m.box('dark', px, .817, z + .32, .34, .025, .13);
-    }
-  }
-}
-
-function shelves(m, x, z, {length = 2.65, archive = false} = {}) {
-  const caseColor = archive ? 'steel' : 'paleWood';
-  for (const end of [-1, 1]) m.box(caseColor, x + end * length * .5, 1.05, z, .085, 2.1, .59);
-  for (let tier = 0; tier < 5; tier++) {
-    const y = .13 + tier * .43;
-    m.box(caseColor, x, y, z, length, .052, .59);
-    if (tier === 4) continue;
-    for (const side of [-1, 1]) for (let i = 0; i < 12; i++) {
-      if ((i + tier * 2 + Math.round(x / 2)) % 9 === 0) continue;
-      const h = .18 + Math.abs(Math.sin(i * 9.3 + tier * 2 + z)) * .18;
-      const color = archive ? 'paper' : ['paper', 'walnut', 'green', 'redFrame', 'blue', 'gold'][(i + tier * 5 + side + 1) % 6];
-      m.box(color, x + ((i + .5) / 12 - .5) * length, y + .03 + h / 2, z + side * .14, length / 12 - .03, h, .22);
-    }
-  }
-}
-
-function partition(m, x, z, w, d, glass = false) {
-  const a = P(x - w / 2, z - d / 2), b = P(x + w / 2, z - d / 2);
-  const c = P(x + w / 2, z + d / 2), e = P(x - w / 2, z + d / 2);
-  for (const [start, end] of [[a, b], [b, c], [c, lerp(e, c, .62)], [lerp(e, c, .39), e], [e, a]]) {
-    m.edge(glass ? 'glass' : 'plaster', start, end, 1.25, 2.5, .1);
-    if (glass) {
-      m.edge('steel', start, end, 2.5, .055, .13);
-      m.edge('steel', start, end, .055, .11, .13);
-      m.box('steel', start.x, 1.25, start.z, .058, 2.5, .058);
-    }
-  }
-}
-
-function desk(m, x, z) {
-  table(m, x, z, 1.7, .76, {seats: 0});
-  chair(m, x, z + .64);
-  m.box('black', x - .32, 1.02, z - .14, .48, .34, .075);
-  m.box('blue', x - .32, 1.02, z - .094, .42, .28, .02);
-  m.box('paper', x + .33, .81, z + .14, .31, .055, .23);
-}
-
-function ceilingLights(m, x, z, width, height = 3.12) {
-  m.box('steel', x, height + .03, z, width + .08, .095, .24, 0, true);
-  m.box('bright', x, height - .026, z, width, .032, .17, 0, true);
-}
-
-function course(m, x, z, w, d, rows, cols) {
-  for (let row = 0; row < rows; row++) for (let col = 0; col < cols; col++) {
-    const px = x + ((col + .5) / cols - .5) * (w - .85), pz = z + ((row + .8) / (rows + 1) - .38) * d;
-    m.box('paleWood', px, .73, pz, (w - .85) / cols - .18, .1, .40);
-    chair(m, px, pz + .44, {color: 'lecture'});
-  }
-  m.box('white', x, 1.75, z - d / 2 + .15, Math.min(3.2, w - .7), 1.15, .085);
 }
 
 function curvedLanding(x, z, r) {
@@ -295,27 +87,32 @@ function curvedLanding(x, z, r) {
   })];
 }
 
-function stair(m, x, z, y, rise, overhead) {
-  const radius = 2.5, steps = 12, run = .35, half = rise / 2;
+/** Two flights to a rounded half landing. steel gives the Level 5 dining stair its stainless rail. */
+function stair(m, x, z, y, rise, overhead, steel = false) {
+  const radius = 2.5, steps = 12, run = .35, half = rise / 2, rail = steel ? 'chrome' : 'walnut', post = steel ? 'chrome' : 'redFrame';
   const landing = curvedLanding(x, z, radius);
   m.slab('walnut', landing, y + half - .12, .19, [], overhead);
-  m.slab('concrete', landing, y + half, .13, [], overhead);
+  m.slab(steel ? 'walnut' : 'concrete', landing, y + half, .13, [], overhead);
   for (let i = 2; i < landing.length; i++) {
-    m.edge('ivory', landing[i], next(landing, i), y + half + .39, .8, .15, overhead);
-    m.edge('walnut', landing[i], next(landing, i), y + half + .81, .10, .18, overhead);
+    const a = landing[i], b = next(landing, i);
+    if (steel) {
+      for (const h of [.35, .65]) m.edge('chrome', a, b, y + half + h, .025, .025, overhead);
+      m.round('chrome', a.x, y + half + .47, a.z, .04, .95, overhead);
+    } else m.edge('ivory', a, b, y + half + .39, .8, .15, overhead);
+    m.edge(rail, a, b, y + half + (steel ? .95 : .81), steel ? .05 : .1, steel ? .05 : .18, overhead);
   }
   for (let side = 0; side < 2; side++) {
-    const px = x + (side ? 1.27 : -1.27), rail = px + (side ? 1.08 : -1.08);
+    const px = x + (side ? 1.27 : -1.27), edge = px + (side ? 1.08 : -1.08);
     const lowZ = z - (side ? 0 : steps - 1) * run, highZ = z - (side ? steps - 1 : 0) * run;
     const low = y + side * half + half / steps, high = y + (side + 1) * half;
     m.beam('concrete', [px, low - .18, lowZ], [px, high - .18, highZ], .24, 1.8, overhead);
-    m.beam('walnut', [rail, low + .87, lowZ], [rail, high + .87, highZ], .073, .095, overhead);
+    m.beam(rail, [edge, low + .87, lowZ], [edge, high + .87, highZ], .06, .08, overhead);
+    if (!steel) m.beam('ivory', [edge, low + .4, lowZ], [edge, high + .4, highZ], .62, .07, overhead);
     for (let i = 0; i < steps; i++) {
-      const floor = y + (side * steps + i + 1) * half / steps;
-      const end = z - (side ? i : steps - i - 1) * run;
-      m.box('concrete', px, floor - .12, end - .11, 2.33, .24, .56, 0, overhead);
-      m.box('walnut', px, floor + .005, end + .16, 2.31, .024, .048, 0, overhead);
-      if (i % 3 === 0) m.box('redFrame', rail, floor + .45, end, .052, .91, .052, 0, overhead);
+      const floor = y + (side * steps + i + 1) * half / steps, end = z - (side ? i : steps - i - 1) * run;
+      m.box(steel ? 'tile' : 'concrete', px, floor - .12, end - .11, 2.33, .24, .56, 0, overhead);
+      m.box(rail, px, floor + .005, end + .16, 2.31, .024, .048, 0, overhead);
+      if (i % 3 === 0) m.box(post, edge, floor + .45, end, .045, .91, .045, 0, overhead);
     }
   }
   m.round('ivory', x, y + half * .5, z + .9, .64, half, overhead);
@@ -336,8 +133,7 @@ function libraryRail(m, hole, y, overhead) {
 function atriumRoof(m, hole, y) {
   const [a, b, c] = hole;
   for (let i = 0; i < 5; i++) {
-    const left = lerp(a, c, i / 5), right = lerp(b, c, i / 5);
-    const leftHigh = lerp(a, c, (i + 1) / 5), rightHigh = lerp(b, c, (i + 1) / 5);
+    const left = lerp(a, c, i / 5), right = lerp(b, c, i / 5), leftHigh = lerp(a, c, (i + 1) / 5), rightHigh = lerp(b, c, (i + 1) / 5);
     const roof = new THREE.BufferGeometry();
     roof.setAttribute('position', new THREE.Float32BufferAttribute([
       left.x, y, left.z, right.x, y, right.z, rightHigh.x, y + 1.27, rightHigh.z,
@@ -347,235 +143,345 @@ function atriumRoof(m, hole, y) {
     m.mesh(i % 2 ? 'ivory' : 'glass', roof, true);
     m.edge('walnut', left, right, y - .32, .25, .18, true);
     const mid = lerp(left, right, .5);
-    m.round('timber', mid.x, y + .24, mid.z, .14, 1.1, true);
+    m.round('oak', mid.x, y + .24, mid.z, .14, 1.1, true);
     if (distance(leftHigh, rightHigh) > .3) m.edge('redFrame', leftHigh, rightHigh, y + 1.28, .13, .13, true);
   }
 }
 
-const shot = (name, position, target) => ({name, position, target});
+/** Hanging section sign: red letters on a white board, as photographed. */
+const hanging = (m, text, x, z, facing = 0) => {
+  const y = 3.02, c = Math.cos(facing), s = Math.sin(facing);
+  m.box('white', x, y, z, 1.9, .3, .02, facing);
+  m.sign(text, x + s * .016, y, z + c * .016, 1.86, .28, {facing, ink: '#a5262c', ground: '#f6f3ea'});
+  m.sign(text, x - s * .016, y, z - c * .016, 1.86, .28, {facing: facing + Math.PI, ink: '#a5262c', ground: '#f6f3ea'});
+  for (const side of [-.8, .8]) m.box('steel', x + side * c, 3.42, z - side * s, .012, .52, .012, 0, true);
+};
 
 function buildLibrary(m, level) {
   const hole = libraryAtrium(m.ring), basement = level.id === 'LG', ground = level.id === 'G';
   const upper = !basement && !ground, story = Number(level.id) || 0, rise = 4.05;
-  m.slab(basement ? 'concrete' : 'greyTile', m.ring, 0, .36, upper ? [hole] : []);
-  perimeter(m, {height: 3.7, rail: upper ? 1.65 : .14, frame: 'redFrame', glazing: !basement, doors: ground ? [8] : []});
+  m.ceiling = basement ? 3.22 : 3.71;
+  m.slab(basement ? 'screed' : ground ? 'greyTile' : 'polished', m.ring, 0, .34, upper ? [hole] : []);
+  perimeter(m, {height: m.ceiling, rail: upper ? 1.1 : .14, frame: 'redFrame', glazing: !basement, doors: ground ? [8] : []});
 
   if (!basement) {
     // In eye-level views, all galleries are visible around the same open void.
-    for (let index = Math.max(0, story - 1); index <= 3; index++) {
+    for (let index = 0; index <= 3; index++) {
       const y = (index - story) * rise;
       if (index !== story && index > 0) {
-        m.slab('timber', m.ring, y, .34, [hole], true);
+        m.slab('plankCeiling', m.ring, y - .03, .31, [hole], true);
+        m.slab('polished', m.ring, y, .03, [hole], true);
         libraryRail(m, hole, y, true);
       }
+      if (index === 0 && upper) m.slab('greyTile', m.ring, y, .3, [], true);
       if (index === story && upper) libraryRail(m, hole, 0, false);
       if (index < 3) stair(m, 39, 18.4, y, rise, index !== story);
     }
-    m.slab('timber', m.ring, (4 - story) * rise, .24, [hole], true);
+    m.slab('plankCeiling', m.ring, (4 - story) * rise, .34, [hole], true);
     atriumRoof(m, hole, (4 - story) * rise);
   } else {
-    m.slab('plaster', m.ring, 3.5, .28, [], true);
+    m.slab('soffit', m.ring, 3.5, .28, [], true);
     stair(m, 39, 18.4, 0, rise, false);
   }
 
-  for (let x = 3; x <= 65; x += 6.9) for (let z = 3.6; z <= 55; z += 6.8) {
-    const clear = upper || ground ? hole : [];
-    if (m.fits(x, z, .7, clear)) {
-      m.round('ivory', x, 1.86, z, .63, 3.72);
-      ceilingLights(m, x + 1.45, z + 1.3, 1.48, 3.66);
-    }
-  }
+  const clear = basement ? [] : hole;
+  for (let x = 3; x <= 65; x += 6.9) for (let z = 3.6; z <= 55; z += 6.8) if (m.fits(x, z, .7, clear)) m.round('ivory', x, 1.86, z, .63, 3.72);
+  for (let x = 6.45; x <= 66; x += 3.45) for (let z = 3.5; z <= 56; z += 3.4) if (m.fits(x, z, .9, clear)) troffer(m, x, z, m.ceiling, 1.2, .6, !basement);
 
-  for (let x = 4.7; x <= 63; x += 4.5) for (let z = 4.3; z < 57; z += 3.1) {
-    if (!m.fits(x, z, 1.75, basement ? [] : hole)) continue;
-    if (Math.abs(x - 39) < 4 && z > 10 && z < 24) continue;
-    if (ground && ((x > 18 && x < 48 && z < 19) || (x >= 55 && z >= 21 && z <= 33) || (x < 16 && z < 12))) continue;
-    if ((level.id === '1' || level.id === '3') && x > 51 && z < 12) continue;
-    const reading = !basement && (z < 9 || x > 57 || x < 12 || (upper && z >= 37 && z <= 47));
-    if (reading) table(m, x, z, 2.6, 1.28, {dividers: true});
-    else shelves(m, x, z, {archive: basement || level.kind === 'special'});
+  // Rooms and circulation that the collections must leave clear: x0, z0, x1, z1.
+  const reserved = [[35, 9.5, 43, 24]];
+  const wc = !basement && [4.2, 13.2, 5.2, 4.4];
+  if (wc) {
+    room(m, ...wc, {door: 'e', label: 'WC', caption: 'Washrooms'});
+    toilets(m, ...wc, 4);
+    reserved.push([1.4, 10.8, 8.2, 15.7]);
+  }
+  if (ground) reserved.push([3.6, 0, 17.8, 13.6], [18, 0, 49, 14.4], [54.8, 20, 72, 40]);
+  if (level.id === '1' || level.id === '3') reserved.push([51.6, -3, 66, 14.2]);
+
+  const reading = (x, z) => !basement && (z < 8.6 || x > 60 || x < 9 || (upper && z >= 40 && z <= 47));
+  const subjects = level.sections || [];
+  let hung = 0;
+  for (let k = -1; k < 9; k++) {
+    const x = 6.45 + k * 6.9;
+    for (let z = 2.5; z < 57;) {
+      const seats = reading(x, z), half = seats ? 1.15 : .75;
+      const free = [-2.35, 0, 2.35].every(dx => [-half, half].every(dz => m.fits(x + dx, z + dz, .12, clear))) && !reserved.some(([x0, z0, x1, z1]) => x + 2.4 > x0 && x - 2.4 < x1 && z + half > z0 && z - half < z1);
+      if (!free) { z += .45; continue; }
+      if (seats) table(m, x, z, 4.4, 1.25, {seats: 4, dividers: true, people: .16, color: 'oak'});
+      else {
+        stack(m, x, z, 4.7, {archive: basement, range: `${level.id} ${String.fromCharCode(66 + k)}${Math.round(z)}`});
+        if (subjects.length && !hung-- && m.fits(x + 3.4, z, .5, clear)) { hanging(m, subjects.shift(), x + 3.4, z + .9, 0); hung = 9; }
+      }
+      z += seats ? 2.75 : 1.72;
+    }
   }
 
   if (ground) {
     // Catalogue counter occupies the naturally lit atrium. Clear an entrance
     // route from the red-framed wall to the main stair and circulation desks.
-    m.box('walnut', 49, .54, 23, 6.2, 1.08, .83);
-    m.box('paleWood', 49, 1.1, 23, 6.4, .12, 1.03);
-    for (let x = 46.8; x <= 51.3; x += 1.45) {
-      m.box('dark', x, 1.34, 23.11, .49, .34, .10);
-      m.box('blue', x, 1.34, 23.18, .42, .27, .022);
-      chair(m, x, 22.3, {facing: Math.PI});
-    }
-    for (const x of [17.8, 22, 26.2]) table(m, x, 8.7, 2.6, 1.45, {dividers: true, computers: true});
-    partition(m, 10.7, 8.4, 13, 9.5, true);
-    for (const x of [6.3, 10.6, 14.9]) for (const z of [5.7, 9.7]) table(m, x, z, 2.65, 1.40, {dividers: true});
-    for (const x of [60.7, 65]) {
-      m.box('steel', x, .84, 21.7, .23, 1.68, .48);
-      m.box('steel', x, .88, 19.8, .23, 1.76, .4);
-    }
-    return [shot('Glazed entrance', [65.4, 1.69, 25.5], [46, 2.3, 24]),
-      shot('Atrium staircase', [46.7, 1.69, 36], [38.7, 5.0, 17.9]),
-      shot('Reading hall', [54, 1.69, 8.8], [21.9, 1.7, 6.3])];
+    m.box('walnut', 49, .52, 23, 6.2, 1.04, .8); m.box('oak', 49, 1.07, 23, 6.5, .06, 1.05); m.box('oak', 49, .2, 23.42, 6.2, .06, .02);
+    m.sign('CIRCULATION', 49, .62, 23.42, 2.6, .34, {ink: '#f4efe2', ground: '#4b2c20'});
+    for (let i = 0; i < 4; i++) { const x = 46.7 + i * 1.5; computer(m, x, 22.86, Math.PI, 1.1); chair(m, x, 21.9, {facing: Math.PI, style: 'office', color: 'black'}); if (i % 2) person(m, x, 21.9, {facing: Math.PI, seated: true}); }
+    for (const [x, z, facing] of [[47.4, 24.4, 0], [48.6, 24.5, .2], [57.5, 28.6, 1.4], [53.4, 33.6, 2.6], [61, 31.4, -1.5]]) person(m, x, z, {facing});
+    cabinet(m, 49, 20.6, 5.2, {color: 'oak', height: 1.2});
+    // Public catalogue terminals and the newspaper stand.
+    for (const x of [21.4, 26.4, 31.4]) table(m, x, 7.4, 4, 1.4, {seats: 4, computers: true, people: .3, color: 'oak'});
+    m.caption('Catalogue terminals', 26.4, 9.9, 5);
+    for (let i = 0; i < 5; i++) { m.box('oak', 45.6 + i * .9, .62, 6.2, .82, 1.24, .4); for (let r = 0; r < 3; r++) m.box(['paper', 'shirtA', 'shirtB'][(i + r) % 3], 45.6 + i * .9, .52 + r * .3, 6.42, .62, .24, .02); }
+    m.caption('Newspapers', 47.4, 7.7, 3.6);
+    room(m, 10.7, 7.1, 13.6, 12.2, {door: 'e', at: 2, glass: true, label: 'Research', caption: 'Graduate Research Library'});
+    for (const x of [6.8, 11.6]) for (const z of [4, 7, 10]) table(m, x, z, 3.6, 1.3, {seats: 3, dividers: true, people: .2, color: 'oak'});
+    stack(m, 15.2, 2.4, 3.4, {range: 'REF'});
+    // Entrance: concrete portal, white glazed doors, control gates and guard.
+    const e = 70.1;
+    for (const z of [26.4, 34.6]) m.box('concrete', e, 1.6, z, 1.5, 3.2, .4);
+    m.box('concrete', e, 2.95, 30.5, 1.5, .6, 8.6, 0, true);
+    m.sign('JOMO KENYATTA MEMORIAL LIBRARY', e + .77, 2.95, 30.5, 7.4, .42, {facing: Math.PI / 2, ink: '#3a3732', ground: '#a7a297'});
+    for (const z of [27.4, 28.8, 32.2, 33.6]) { m.box('white', e, 1.2, z - .68, .09, 2.4, .08); m.box('white', e, 1.2, z + .68, .09, 2.4, .08); for (const y of [.1, 1, 2.35]) m.box('white', e, y, z, .07, .12, 1.3); m.box('glass', e, 1.2, z, .03, 2.3, 1.28); }
+    for (const z of [27.6, 29.4, 31.2, 33]) { m.soft('chrome', 63.6, .52, z, 1.25, 1.02, .24); m.box('black', 63.6, 1.05, z, 1, .02, .16); m.beam('chrome', [63.6, .86, z + .12], [63.6, .82, z + .62], .04, .04); }
+    table(m, 65.6, 36, .8, 1.4, {seats: 0}); person(m, 66.3, 36, {facing: Math.PI / 2});
+    m.caption('Entrance', 66.2, 38.2, 3.4); m.caption('Circulation', 49, 21, 4); m.caption('Atrium', 47, 31, 3);
+    for (const [x, z] of [[55.8, 24], [55.8, 37.6], [34, 15.2]]) plant(m, x, z, 1.15);
+    return [shot('Glazed entrance', [67.6, 1.66, 31.6], [46, 2.3, 24.5]),
+      shot('Atrium staircase', [47.4, 1.66, 36.5], [38.7, 4.6, 17.9]),
+      shot('Circulation desk', [52.8, 1.66, 29.4], [48, 1.2, 21.6]),
+      shot('Graduate Research Library', [16.4, 1.66, 11.8], [6, 1, 4])];
   }
 
   if (level.id === '1' || level.id === '3') {
-    for (const x of [55, 62]) {
-      partition(m, x, 10.7, 5.8, 5.4, true);
-      desk(m, x, 10.2);
-    }
+    const names = level.id === '1' ? ['Library staff', 'KENET'] : ['UoN Press', 'KENET'];
+    names.forEach((name, i) => {
+      const x = 55.2 + i * 6.2;
+      room(m, x, 9.4, 6, 6.6, {glass: true, label: name, caption: name});
+      desk(m, x - 1.2, 8.3, {occupied: !i}); cabinet(m, x + 1.6, 6.5, 2.2);
+    });
   }
-  if (basement) return [shot('Archive aisles', [22.2, 1.69, 15.7], [43.2, 1.6, 15.7])];
-  return [shot('Reading gallery', [62, 1.69, 29], [61.5, 1.6, 11]),
-    shot('Atrium gallery', [54, 1.69, 11.5], [40.2, 2, 22.6])];
+  if (basement) {
+    m.caption('Archives and journal back issues', 30, 9.5, 8);
+    return [shot('Archive aisle', [16.6, 1.66, 13.3], [26, 1.3, 13.3]), shot('Stair from the ground floor', [45.5, 1.66, 25], [39, 1.5, 17])];
+  }
+  return [shot('Stacks', [16.2, 1.66, 16.2], [16.6, 1.6, 5]),
+    shot('Reading carrels', [23.6, 1.66, 9.3], [14.4, .8, 3.4]),
+    shot('Atrium gallery', [56.6, 1.7, 32], [41, .9, 17])];
 }
 
-function performanceHall(m, {x, z, seats, width, depth, chandaria = false}) {
+function performanceHall(m, {x, z, seats, width, depth, chandaria = false, code}) {
   const count = seats === 500 ? 17 : 13, front = z - depth / 2, back = z + depth / 2;
   const bend = chandaria ? 2.2 : .28, pitch = (depth - 5.4) / count;
   const curve = (dx, rowZ) => P(x + dx, rowZ - bend * (dx / (width / 2)) ** 2);
-  const finish = chandaria ? 'carpet' : 'lecture';
+  const finish = chandaria ? 'carpet' : 'concrete';
   const seatColor = chandaria ? 'ruby' : 'lecture';
-  const stage = [P(x - width * .4, front), P(x + width * .4, front), ...Array.from({length: 19}, (_, i) => {
-    const angle = i * Math.PI / 18;
+  const stage = [P(x - width * .4, front), P(x + width * .4, front), ...Array.from({length: 25}, (_, i) => {
+    const angle = i * Math.PI / 24;
     return P(x + Math.cos(angle) * width * .4, front + 2.6 + Math.sin(angle) * (chandaria ? 1.45 : .2));
   })];
-  m.slab('timber', stage, .29, .29);
+  m.slab('timber', stage, chandaria ? .62 : .2, chandaria ? .62 : .2);
   if (chandaria) {
     m.box('carpet', x, .033, front + 4.49, width - .32, .07, 2.9);
-    m.box('walnut', x, 2.24, back + .13, width, 4.48, .25);
-    m.box('walnut', x, 5.47, back + .13, width, 2.0, .25, 0, true);
-    for (const s of [-1, 1]) m.box('walnut', x + s * width / 2, 4.45, z, .22, 3.47, depth, 0, true);
+    for (const [z0, y0, h, over] of [[back + .13, 1.24, 2.48, false], [back + .13, 4.6, 4.2, true]]) m.box('batten', x, y0, z0, width, h, .25, 0, over);
+    for (const s of [-1, 1]) {
+      m.box('batten', x + s * width / 2, 4.6, z, .22, 4.2, depth, 0, true);
+      // Side curtains and wing openings beside the stage.
+      m.box('maroon', x + s * width * .44, 2.4, front + .5, 1.4, 4.6, .2, 0, true);
+    }
   }
-  m.box(chandaria ? 'walnut' : 'plaster', x, 1.94, front - .12, width, 3.85, .27);
-  m.box('white', x, 2.69, front + .04, Math.min(chandaria ? 8 : 5.2, width * .48), 2.2, .1);
+  const deck = chandaria ? .62 : .2;
+  m.box(chandaria ? 'batten' : 'plaster', x, 1.24, front - .12, width, 2.48, .27);
+  m.box(chandaria ? 'batten' : 'plaster', x, (2.48 + m.ceiling) / 2, front - .12, width, m.ceiling - 2.48, .27, 0, true);
+  const screen = Math.min(chandaria ? 8 : 5.2, width * .48);
+  m.box('black', x, 2.95, front + .035, screen + .14, 2.34, .06, 0, true); m.box('white', x, 2.95, front + .075, screen, 2.2, .03, 0, true);
+  if (!chandaria) {
+    // Rear wall stands on the top row, with a door at each aisle.
+    const top = (count - 1) * .115;
+    m.box('plaster', x, 1.24, back + .12, width, 2.48, .2); m.box('plaster', x, 3.42, back + .12, width, 1.86, .2, 0, true);
+    for (const s of [-1, 1]) { m.box('walnut', x + s * width * .19, top + 1.05, back - .01, 1.7, 2.1, .06, 0, true); m.box('steel', x + s * width * .19, top + 1.05, back - .05, .02, 2.1, .02, 0, true); }
+  }
+  m.box('walnut', x - width * .27, deck + .56, front + 1.7, .62, 1.12, .46); m.box('walnut', x - width * .27, deck + 1.14, front + 1.66, .74, .05, .56);
+  person(m, x - width * .27, front + 1.1, {y: deck, facing: Math.PI});
+  if (!chandaria) { m.box('paleWood', x + 1.4, deck + .74, front + 1.5, 2.2, .05, .8); for (const s of [-1, 1]) m.box('paleWood', x + 1.4 + s * 1.05, deck + .37, front + 1.5, .04, .74, .7); }
   for (const s of [-1, 1]) {
-    m.box(chandaria ? 'walnut' : 'plaster', x + s * width / 2, 1.36, z, .20, 2.72, depth);
-    m.box('black', x + s * width * .32, 2.85, front + .15, .29, .67, .25);
-    for (let n = 0; n < 9; n++) m.box(chandaria ? 'timber' : 'steel', x + s * (width / 2 - .13), 1.9, front + (n + .5) * depth / 9, .12, 2.38, depth / 9 - .19, 0, true);
+    m.box(chandaria ? 'batten' : 'plaster', x + s * width / 2, 1.24, z, .20, 2.48, depth);
+    if (!chandaria) m.box('plaster', x + s * width / 2, 3.42, z, .2, 1.86, depth, 0, true);
+    m.box('black', x + s * width * .36, 3.6, front + .3, .32, .8, .3, s * .3, true);
+    if (!chandaria) for (let n = 0; n < 5; n++) m.box('ceilingTile', x + s * (width / 2 - .13), 2.0, front + (n + .5) * depth / 5, .05, 1.1, depth / 5 - .6);
+    m.box('green', x + s * width * .42, 2.62, back - .02, .6, .22, .06);
   }
   for (let index = 0; index < count; index++) {
-    const rowZ = front + 5.1 + index * pitch;
-    const rise = index * (chandaria ? .195 : .115);
+    const rowZ = front + 5.1 + index * pitch, rise = index * (chandaria ? .195 : .115);
     const frontEdge = Array.from({length: 13}, (_, i) => curve((i / 12 - .5) * (width - .3), rowZ - pitch * .42));
-    const rearEdge = frontEdge.map(p => P(p.x, p.z + pitch)).reverse();
-    m.slab(finish, [...frontEdge, ...rearEdge], rise, index ? .24 : .075);
+    m.slab(finish, [...frontEdge, ...frontEdge.map(p => P(p.x, p.z + pitch)).reverse()], rise, index ? .24 : .075);
+    if (index) for (let i = 0; i < 12; i++) m.edge(chandaria ? 'black' : 'white', frontEdge[i], frontEdge[i + 1], rise - .012, .03, .03);
     const rowCount = Math.floor((index + 1) * seats / count) - Math.floor(index * seats / count);
     for (let bank = 0; bank < 3; bank++) {
       const number = Math.floor((bank + 1) * rowCount / 3) - Math.floor(bank * rowCount / 3);
-      const bankWidth = (width - 3.6) / 3;
-      const center = x + (bank - 1) * (bankWidth + 1.22);
+      const bankWidth = (width - 3.6) / 3, center = x + (bank - 1) * (bankWidth + 1.22);
       for (let seat = 0; seat < number; seat++) {
-        const step = Math.min(.66, bankWidth / number);
-        const px = center + (seat + .5 - number / 2) * step;
-        const p = curve(px - x, rowZ - .08);
+        const step = Math.min(.66, bankWidth / number), px = center + (seat + .5 - number / 2) * step, p = curve(px - x, rowZ - .08);
         const facing = chandaria ? Math.atan(-8 * bend * (px - x) / width ** 2) : 0;
-        chair(m, p.x, p.z, {y: rise, color: seatColor, facing, theatre: true});
-        if (!chandaria) m.box('paleWood', p.x, rise + .73, p.z - .48, step - .026, .068, .36);
+        chair(m, p.x, p.z, {y: rise, color: seatColor, facing, style: 'theatre'});
+        if (vary(px * 5.3 + rowZ * 2.9) < .07) person(m, p.x, p.z, {y: rise, facing, seated: true});
+        if (!chandaria) m.box('paleWood', p.x, rise + .74, p.z - .5, step + .005, .03, .3);
       }
+      if (!chandaria) { const a = curve(center - bankWidth / 2 - x, rowZ - .72), b = curve(center + bankWidth / 2 - x, rowZ - .72); m.edge('paleWood', a, b, rise + .46, .54, .025); }
     }
     if (chandaria) for (const s of [-1, 1]) {
       const p = curve(s * ((width - 3.6) / 6 + .61), rowZ - pitch * .38);
-      m.box('blue', p.x, rise + .03, p.z, .10, .026, .09);
+      m.box('screenGlow', p.x, rise + .03, p.z, .10, .026, .09);
     }
   }
 
-  if (chandaria) for (let strip = 0; strip < 5; strip++) {
-    const band = front + 2 + strip * (depth - 4) / 5;
-    const edge = Array.from({length: 17}, (_, i) => curve((i / 16 - .5) * (width - .75), band));
-    m.slab('white', [...edge, ...edge.map(p => P(p.x, p.z + 2.35)).reverse()], 6.55 - strip * .12, .27, [], true);
-    for (let i = 1; i < 16; i += 2) m.round('amber', edge[i].x, 6.27 - strip * .12, edge[i].z + .76, .15, .04, true);
-  }
-  else for (let row = front + 2; row < back; row += 3.6) for (const s of [-1, 0, 1]) ceilingLights(m, x + s * width * .28, row, 1.5, 4.32);
+  if (chandaria) {
+    for (let strip = 0; strip < 6; strip++) {
+      // Overlapping curved ceiling clouds with recessed downlights.
+      const band = front + 1.6 + strip * (depth - 3) / 6, y = 6.62 - strip * .1;
+      const edge = Array.from({length: 25}, (_, i) => curve((i / 24 - .5) * (width - .75), band));
+      m.slab('soffit', [...edge, ...edge.map(p => P(p.x, p.z + (depth - 3) / 6 + .35)).reverse()], y, .1, [], true);
+      for (let i = 0; i < 24; i++) m.edge('greySteel', edge[i], edge[i + 1], y - .14, .16, .04, true);
+      for (let i = 1; i < 24; i += 2) m.round('amber', edge[i].x, y - .11, edge[i].z + 1.4, .16, .03, true);
+    }
+    m.box('black', x, 5.7, front + 8, .55, .3, .5, 0, true);
+  } else for (let row = front + 1.6; row < back; row += 2.4) for (const s of [-1.5, -.5, .5, 1.5]) troffer(m, x + s * width * .23, row, m.ceiling, .6, .6, false);
 
-  return shot(chandaria ? 'Chandaria stage' : `${seats}-seat lecture theatre`, [x - width * .19, 1.7, front + 2], [x + width * .1, 2.75, back - 4]);
+  m.caption(chandaria ? 'Chandaria Centre for Performing Arts\n500 seats' : `${code ? `${code}\n` : ''}Lecture theatre · ${seats} seats`, x, z + 3, chandaria ? 10 : 7);
+  return shot(chandaria ? 'Chandaria hall from the stage' : `${seats}-seat lecture theatre`, chandaria ? [x - width * .16, 2.2, front + 2.4] : [x - width * .2, 1.85, front + 2.9], [x + width * .1, chandaria ? 2.5 : 1.7, back - 4]);
 }
 
-function podiumCore(m) {
-  partition(m, 32.6, 37.1, 15.2, 7.1);
-  for (const x of [27, 30.6, 34.2, 37.8]) {
-    m.box('steel', x, 1.34, 40.78, 1.6, 2.55, .13);
-    m.box('dark', x, 1.34, 40.86, .03, 2.5, .02);
-  }
-  m.box('ivory', 21.5, 1.53, 36.5, .22, 3.06, 6.6);
-  for (let i = 0; i < 10; i++) m.box('concrete', 22.2, (i + 1) * .15, 33.9 + i * .38, 1.6, (i + 1) * .3, .40);
+/** Bank of lift doors on a wall facing +z. */
+function lifts(m, centres, z, level) {
+  centres.forEach((x, i) => {
+    m.box('greySteel', x, 1.18, z, 1.34, 2.36, .1);
+    for (const s of [-1, 1]) m.box('chrome', x + s * .27, 1.06, z + .055, .53, 2.1, .02);
+    m.box('black', x, 1.06, z + .068, .01, 2.1, .006);
+    m.sign(level, x, 2.26, z + .056, .34, .16, {ink: '#ffb35a', ground: '#101417'});
+    if (i % 2) { m.box('chrome', x - .86, 1.12, z + .02, .12, .32, .03); m.ball('amber', x - .86, 1.16, z + .04, .04); }
+  });
+}
+
+function podiumCore(m, level) {
+  room(m, 32.6, 37.1, 15.2, 7.1, {door: 'n', at: -5.8, label: 'WC'});
+  lifts(m, [27, 30.6, 34.2, 37.8], 40.74, level.id);
+  toilets(m, 30.4, 35.4, 9.6, 3.6, 7); wall(m, P(25.1, 37.3), P(40.1, 37.3));
+  for (const x of [27, 30.6, 34.2, 37.8]) { m.box('steel', x, 1.2, 39.1, 1.9, 2.3, 1.9); }
+  room(m, 21.6, 37.3, 3.3, 7.4, {door: 's', label: 'Stair', leaf: 'redFrame'});
+  dogleg(m, 21.6, 37.4, 3, 3.9);
+  m.caption('Lifts and washrooms', 32.6, 37.1, 6);
 }
 
 function stageDining(m) {
   const stage = [P(13, 3), P(38, 3), P(38, 5.4), P(33, 7.4), P(25.5, 8.1), P(18, 7.4), P(13, 5.4)];
-  m.slab('timber', stage, .31, .31);
-  m.box('walnut', 25.5, 1.9, 2.9, 25, 3.8, .26);
-  m.box('white', 25.5, 2.64, 3.05, 7.8, 2.2, .10);
+  m.slab('timber', stage, .62, .62);
+  m.box('batten', 25.5, 1.24, 2.9, 25, 2.48, .26); m.box('batten', 25.5, 3.1, 2.9, 25, 1.3, .26, 0, true);
+  m.box('white', 25.5, 2.64, 3.05, 7.8, 2.2, .06);
   m.box('carpet', 25.5, .068, 10.05, 28, .14, 4.3);
-  stair(m, 48, 12, 0, 3.95, false);
-  for (const [x, z] of [[7.7, 12.5], [12, 16], [18, 16], [24, 16], [30, 16], [36, 16], [10.7, 21.4], [16.6, 21.5], [22.5, 21.5], [28.4, 21.5], [34.3, 21.5], [40.2, 21.5], [18.6, 26.5], [24.5, 26.5], [30.4, 26.5], [36.3, 26.5], [42.2, 26.5]]) {
+  wall(m, P(9.4, 12.6), P(43, 12.6), {color: 'batten', out: -1, openings: [{at: 3, w: 1.8, double: true}, {at: 30.6, w: 1.8, double: true}]});
+  stair(m, 48, 12, 0, 3.95, false, true);
+  for (const [x, z] of [[6.6, 14.6], [12, 16.2], [18, 16.2], [24, 16.2], [30, 16.2], [36, 16.2], [13.4, 21.4], [18.6, 21.5], [24, 21.5], [29.4, 21.5], [34.8, 21.5], [40.4, 21.5], [19.6, 26.5], [25, 26.5], [30.4, 26.5], [35.8, 26.5]]) {
     if (!m.fits(x, z, 1.75)) continue;
-    m.round((Math.round(x) % 3) ? 'black' : 'ruby', x, .72, z, 1.73, .10);
-    m.round('timber', x, .34, z, .25, .68);
-    m.round('gold', x, .84, z, .17, .13);
-    for (let i = 0; i < 6; i++) {
-      const a = i * Math.PI / 3;
-      chair(m, x + Math.sin(a) * 1.15, z + Math.cos(a) * 1.15, {facing: a, color: 'white'});
+    const cloth = Math.round(x) % 3 ? 'black' : 'ruby';
+    m.round(cloth, x, .38, z, 1.72, .74); m.round(cloth, x, .755, z, 1.8, .02);
+    m.round('ruby', x, .775, z, .5, .02); m.round('white', x, .87, z, .14, .18); for (let i = 0; i < 5; i++) m.ball(i % 2 ? 'ruby' : 'shirtA', x + Math.cos(i * 1.26) * .07, 1, z + Math.sin(i * 1.26) * .07, .1);
+    for (let i = 0; i < 8; i++) {
+      const a = i * Math.PI / 4;
+      chair(m, x + Math.sin(a) * 1.16, z + Math.cos(a) * 1.16, {facing: a, style: 'covered'});
+      m.round('white', x + Math.sin(a) * .62, .775, z + Math.cos(a) * .62, .26, .02);
     }
   }
-  m.box('ruby', 42, .55, 28.8, 6.9, 1.1, .93);
-  m.box('white', 42, 1.13, 28.8, 7, .1, 1.03);
-  partition(m, 25.5, 44.5, 5.3, 4.8);
-  partition(m, 32.2, 44.5, 5.3, 4.8);
-  partition(m, 39, 44.5, 5.3, 4.8);
-  return [shot('Dining room and stair', [38.1, 1.7, 24.8], [46.8, 2.4, 12.7]),
-    shot('Auditorium stage level', [39, 1.7, 11.3], [25.5, 2.1, 4.6])];
+  // Red-skirted buffet with chafing dishes.
+  m.box('ruby', 42.6, .42, 27.6, 7, .84, .9); m.box('white', 42.6, .86, 27.6, 7.1, .04, 1);
+  for (let i = 0; i < 6; i++) { const x = 40 + i * 1.04; m.soft('chrome', x, 1.06, 27.6, .6, .26, .4); m.box('gold', x, 1.21, 27.6, .16, .03, .04); }
+  for (const x of [41, 44]) person(m, x, 28.6, {});
+  const support = [['VIP holding', 25.5], ['Press room', 31.4], ['Secretariat', 37.3]];
+  for (const [name, x] of support) {
+    room(m, x, 45, 5.6, 4.6, {door: 'n', label: name, caption: name});
+    if (name === 'VIP holding') { m.soft('maroon', x, .3, 46.6, 2.4, .46, .85); m.soft('maroon', x, .62, 46.95, 2.4, .5, .22); m.soft('maroon', x - 1.9, .3, 45, .85, .46, .9); m.box('walnut', x, .38, 45.2, 1.2, .06, .6); } else table(m, x, 45.4, 3, 1.1, {seats: 3, computers: name === 'Press room'});
+  }
+  m.caption('Dining hall', 26, 23.9, 6); m.caption('Auditorium stage · lower level', 25.5, 5, 8);
+  return [shot('Dining hall', [44, 1.66, 24.4], [22, .6, 18.4]),
+    shot('Dining stair', [40.6, 1.66, 19], [48, 1.9, 12]),
+    shot('Stage, lower level', [37.6, 1.66, 11.2], [24.5, 1.7, 4.6])];
+}
+
+/** Saloon outline, side on: length and height, front at the positive end. */
+const saloon = [[-2.15, .32], [2.12, .32], [2.2, .55], [2.1, .78], [1.15, .92], [.45, 1.38], [-.95, 1.42], [-1.6, .98], [-2.12, .94], [-2.2, .6]];
+const glazing = [[1.0, .95], [.42, 1.33], [-.92, 1.36], [-1.45, .98]];
+function car(m, x, z, paint, reverse = false) {
+  const s = reverse ? -1 : 1;
+  const solid = (key, outline, width, inset = 0) => {
+    const shape = new THREE.Shape(outline.map(([along, up]) => new THREE.Vector2(along, up)));
+    m.mesh(key, new THREE.ExtrudeGeometry(shape, {depth: width, bevelEnabled: true, bevelSize: .05, bevelThickness: .08, bevelSegments: 2}).translate(0, 0, -width / 2 + inset).rotateY(s * Math.PI / 2).translate(x, 0, z));
+  };
+  solid(paint, saloon, 1.5); solid('black', glazing, 1.54);
+  for (const dx of [-.74, .74]) for (const dz of [-1.34, 1.36]) { m.barrel('black', x + dx, .32, z + dz, .64, .2); m.barrel('steel', x + dx * 1.13, .32, z + dz, .38, .06); }
+  for (const dx of [-.56, .56]) { m.box('pad', x + dx, .68, z - s * 2.2, .34, .12, .08); m.box('ruby', x + dx, .8, z + s * 2.2, .32, .12, .06); }
 }
 
 function parking(m, level) {
-  const banks = [8, 7];
-  banks.forEach((count, row) => {
+  [8, 7].forEach((count, row) => {
     const z = 6.7 + row * 14.2;
-    for (let i = 0; i <= count; i++) m.box('white', 2.5 + i * 2.7, .013, z, .075, .024, 4.95);
-    m.box('white', 2.5 + count * 1.35, .013, z + (row ? 2.5 : -2.5), count * 2.7, .024, .075);
-    for (let i = 0; i < count; i++) m.box('gold', 3.85 + i * 2.7, .075, z + (row ? 2.1 : -2.1), 1.35, .15, .18);
+    for (let i = 0; i <= count; i++) m.box('white', 2.5 + i * 2.7, .008, z, .09, .012, 4.95);
+    for (let i = 0; i < count; i++) {
+      const x = 3.85 + i * 2.7;
+      m.box('gold', x, .06, z + (row ? 2.1 : -2.1), 1.6, .1, .16);
+      m.sign(`${level.id} ${row * 8 + i + 1}`, x, 1.5, row ? z + 2.6 : z - 2.6, .7, .24, {facing: row ? Math.PI : 0});
+      if (vary(i * 3.1 + row * 7 + (level.id === 'B1' ? 2 : 0)) > .3) car(m, x, z, ['carWhite', 'carSilver', 'carDark', 'carWhite', 'carRed'][Math.floor(vary(i + row * 5) * 5)], Boolean(row));
+    }
   });
-  m.box('concrete', 46.9, .1, 10.8, 6, .20, 15.4);
-  for (const x of [44, 49.8]) m.box('gold', x, .19, 10.8, .10, .03, 15.3);
-  for (const x of [29, 36.2]) {
-    partition(m, x, 15.2, 6.3, 6.8);
-    if (level.id === 'B2') m.round('steel', x, 1.24, 15.2, 2, 2.45);
-    else m.box('steel', x, .93, 15.2, 2.6, 1.86, 1.65);
+  // Ramp to the floor above.
+  m.beam('rawConcrete', [47, -.1, 19.6], [47, 2.35, 4.4], .22, 5.6);
+  for (const x of [44, 50]) m.beam('ivory', [x, .4, 19.6], [x, 2.85, 4.4], .8, .14);
+  for (const [z, d] of [[13.8, 1]]) for (const x of [8, 16, 24]) { m.box('white', x, .008, z, 2.4, .012, .14); m.box('white', x + d * 1.05, .008, z + .22, .7, .012, .12, .8); m.box('white', x + d * 1.05, .008, z - .22, .7, .012, .12, -.8); }
+  for (const x of [28.4, 36.2]) {
+    room(m, x, 15.2, 6.6, 6.8, {label: 'Plant', leaf: 'greySteel', caption: level.id === 'B2' ? 'Pump and water plant' : 'Electrical plant'});
+    if (level.id === 'B2') { for (const dx of [-1.5, 1.5]) { m.round('steel', x + dx, 1.2, 14, 1.9, 2.3); m.run('equipBlue', [[x + dx, .3, 15], [x + dx, .3, 16.6], [x, .3, 16.6]], .14); } m.barrel('equipBlue', x, .45, 16.9, .42, .8); } else for (let i = 0; i < 5; i++) cabinet(m, x - 2.4 + i * 1.2, 12.4, 1.1, {height: 2.1, depth: .7});
   }
-  return [shot('Parking aisle', [7, 1.75, 13.8], [34.7, 1.75, 13.8])];
+  m.caption('Ramp', 47, 21, 3);
+  return [shot('Parking aisle', [2.6, 1.66, 13.8], [30, 1.1, 13.8]), shot('Vehicle ramp', [40.6, 1.66, 24.4], [47, 1.2, 9])];
 }
 
 function buildPodium(m, level) {
-  const indoors = level.kind !== 'parking';
-  const height = level.kind === 'auditorium' ? 6.8 : 3.8;
-  m.slab(indoors ? 'tile' : 'concrete', m.ring, 0, .40);
-  perimeter(m, {height, rail: indoors ? .4 : .68, glazing: indoors, doors: level.kind === 'lobby' ? [12, 18, 23] : []});
-  podiumCore(m);
-  if (level.kind !== 'auditorium') m.slab('plaster', m.ring, level.kind === 'lecture' ? 4.55 : 4.0, .22, [], true);
+  const indoors = level.kind !== 'parking', hall = level.kind === 'auditorium', lecture = level.kind === 'lecture';
+  m.ceiling = hall ? 6.8 : lecture ? 4.33 : 3.78;
+  m.slab(indoors ? 'tile' : 'rawConcrete', m.ring, 0, .40);
+  perimeter(m, {height: m.ceiling, rail: indoors ? .4 : .68, glazing: indoors, frame: 'brown2', doors: level.kind === 'lobby' ? [12, 18, 23] : []});
+  podiumCore(m, level);
+  if (!hall) m.slab(indoors ? 'ceilingTile' : 'rawConcrete', m.ring, m.ceiling + .22, .22, [], true);
   for (const [x, z] of [[5, 3.2], [13, 3.2], [25, 3.2], [37, 3.2], [48, 3.2], [45, 29.6], [34, 31.6], [22, 30.3], [11, 23.9]]) {
-    if (level.kind !== 'auditorium' && level.kind !== 'lecture') m.round('ivory', x, 1.94, z, .70, 3.88);
-    if (level.kind !== 'auditorium') ceilingLights(m, x, z + 1.35, 1.6, 3.77);
+    if (!hall && !lecture && level.kind !== 'dining') m.round('ivory', x, 1.89, z, .70, 3.78);
   }
+  if (level.kind === 'dining') for (const [x, z] of [[45, 23.2], [22, 30.3], [34, 31.6], [9.4, 19.6]]) { m.round('ivory', x, 1.89, z, .8, 3.78); m.round('ruby', x, 1.5, z, .84, .5); m.round('white', x, 1.95, z, .84, .16); m.round('black', x, 2.2, z, .84, .3); }
+  if (!hall && !lecture) for (let x = 2; x < 56; x += 3.6) for (let z = 2.2; z < 34; z += 3.6) if (m.fits(x, z, .8)) troffer(m, x, z, m.ceiling, indoors ? .6 : 1.5, indoors ? .6 : .2, false);
   if (level.kind === 'parking') return parking(m, level);
   if (level.kind === 'dining') return stageDining(m);
-  if (level.kind === 'auditorium') {
-    const hall = performanceHall(m, {x: 28, z: 17, seats: 500, width: 33.4, depth: 26, chandaria: true});
-    partition(m, 25.5, 44.5, 5.3, 4.8);
-    partition(m, 38.5, 44.5, 5.3, 4.8);
-    return [hall, shot('Rear seating bank', [41, 4.6, 26.9], [26.3, 1.05, 6.2])];
+  if (hall) {
+    const view = performanceHall(m, {x: 28, z: 17, seats: 500, width: 33.4, depth: 26, chandaria: true});
+    for (const [name, x] of [['Control room', 25.5], ['Green room', 37.3]]) { room(m, x, 45, 5.6, 4.6, {door: 'n', label: name, caption: name}); table(m, x, 45.4, 3, 1, {seats: 2, computers: name[0] === 'C'}); }
+    // Foyers either side of the hall.
+    for (const [x, z] of [[5.6, 8], [5.6, 14], [49, 9], [49, 16]]) { m.soft('ruby', x, .26, z, .9, .44, 2.2); plant(m, x, z + 1.9); }
+    m.caption('Foyer', 5.8, 11, 3.2); m.caption('Foyer', 49, 12.6, 3.2);
+    return [view, shot('From the rear seats', [40.6, 4.75, 27.3], [26.3, 1.4, 5.4]), shot('Centre aisle', [22.9, 1.75, 9.5], [27, 3.1, 26])];
   }
   if (level.kind === 'lobby') {
-    m.box('walnut', 24.8, .57, 14.8, 6.9, 1.13, 1.03);
-    m.box('paleWood', 24.8, 1.16, 14.8, 7.12, .15, 1.21);
-    for (const x of [23.1, 26.6]) {
-      m.box('dark', x, 1.44, 14.92, .5, .33, .07);
-      chair(m, x, 15.7);
-    }
-    partition(m, 39.8, 15.2, 13.7, 15.7, true);
-    m.box('paleWood', 40.2, 1.05, 10.1, 10.5, 1.0, .85);
-    for (const x of [36.5, 40, 43.5]) desk(m, x, 8.7);
-    for (const z of [11.4, 15, 18.6]) for (const x of [8.2, 9, 9.8]) chair(m, x, z, {facing: 1.55, color: 'lecture'});
-    return [shot('Reception lobby', [22, 1.7, 6.6], [25.5, 1.48, 15.5]),
-      shot('Banking hall', [39.3, 1.7, 20.7], [40, 1.4, 10.3])];
+    m.box('walnut', 24.8, .54, 14.8, 6.9, 1.08, .9); m.box('white', 24.8, 1.1, 14.8, 7.1, .06, 1.1); m.box('gold', 24.8, .1, 14.34, 6.9, .05, .02);
+    m.sign('RECEPTION', 24.8, .62, 14.34, 2.6, .36, {facing: Math.PI, ink: '#f4efe2', ground: '#4b2c20'});
+    for (const x of [22.9, 25.2, 27]) { computer(m, x, 14.9, 0, 1.13); chair(m, x, 15.9, {style: 'office', color: 'black'}); if (x > 23) person(m, x, 15.9, {seated: true}); }
+    m.box('batten', 24.8, 1.24, 17.2, 8.4, 2.48, .16); m.box('batten', 24.8, 3.1, 17.2, 8.4, 1.3, .16, 0, true);
+    m.sign('UNIVERSITY OF NAIROBI TOWERS', 24.8, 2.06, 17.11, 6.4, .44, {facing: Math.PI, ink: '#f4efe2', ground: '#4b2c20'});
+    m.sign('5  Dining   6  Chandaria Centre   7–8  Confucius Institute\n13  Academic Registrar   16  DVC Academic Affairs\n17  Corporate Affairs   18  Vice-Chancellor', 17.2, 1.7, 17.4, 3.6, .9, {facing: Math.PI, ground: '#1f3247'});
+    room(m, 39.8, 15.2, 13.7, 15.7, {door: 'w', at: 4, wide: 1.8, double: true, glass: true, label: 'Bank', caption: 'Banking hall'});
+    // Teller line, queue rails and customer desks.
+    m.box('walnut', 40.2, .54, 10.9, 12.4, 1.08, .7); m.box('white', 40.2, 1.1, 10.9, 12.6, .05, .85); m.box('glass', 40.2, 1.62, 11.1, 12.4, 1, .03);
+    for (let i = 0; i < 5; i++) { const x = 35.2 + i * 2.5; computer(m, x, 10.8, Math.PI, 1.12); chair(m, x, 9.8, {facing: Math.PI, style: 'office', color: 'black'}); if (i % 2 === 0) person(m, x, 9.8, {facing: Math.PI, seated: true}); m.box('steel', x + 1.25, 1.6, 10.9, .03, 1.05, .7); m.sign(String(i + 1), x, 2.2, 11.14, .34, .22, {ground: '#1f5b45'}); }
+    for (let i = 0; i < 5; i++) for (const z of [13.2, 14.6]) { m.round('chrome', 36 + i * 2, .5, z, .05, 1); if (i) m.box('navy', 35 + i * 2, .9, z, 2, .05, .01); }
+    for (const [x, z] of [[38, 13.9], [40.6, 13.9], [43, 13.9], [38.2, 12]]) person(m, x, z, {facing: x > 41 ? Math.PI / 2 : 0});
+    for (const x of [40, 44]) desk(m, x, 19.4, {occupied: x > 41});
+    for (const z of [10.6, 13.8, 17]) { for (const x of [6.6, 7.4, 8.2, 9]) chair(m, x, z, {color: 'black'}); }
+    for (const [x, z] of [[4.6, 10], [15, 6.6], [32.4, 7.4], [17.4, 20.6]]) plant(m, x, z, 1.3);
+    for (const [x, z, facing] of [[17, 10, .6], [22, 12.6, Math.PI], [28.4, 8.6, 2.2], [14.6, 24, 1.2], [31, 25, -.8]]) person(m, x, z, {facing});
+    m.caption('Lobby', 18, 10.6, 4); m.caption('Reception', 24.8, 13, 4);
+    return [shot('Reception lobby', [20.6, 1.66, 5], [25.8, 1.4, 16]),
+      shot('Banking hall', [34.6, 1.66, 21.4], [41, 1.1, 10.6]),
+      shot('Lift lobby', [22.6, 1.66, 43.6], [35, 1.4, 41])];
   }
 
   const theatreViews = level.seats.map((seats, i) => performanceHall(m, {
@@ -583,106 +489,171 @@ function buildPodium(m, level) {
     z: 13.5, seats, width: seats === 500 ? 23 : 21.5, depth: 22.2,
   }));
   if (level.seminars) {
-    for (const [x, z] of [[33.3, 5.2], [46.6, 5.2], [33.3, 15.3], [46.6, 15.3], [41.4, 25.5]]) {
-      partition(m, x, z, 10.7, 8.35);
-      course(m, x, z, 10.7, 8.35, 6, 10);
-    }
-    theatreViews.push(shot('Seminar room', [47.8, 1.7, 8.64], [45.0, 1.6, 1.31]));
+    // Published photographs show red tip-up seats, pale tile and high slot windows in these rooms.
+    [[32.4, 5.8, 's'], [44.6, 5.8, 's'], [32.4, 17.4, 'n'], [44.6, 17.4, 'n'], [38.6, 27.3, 'n']].forEach(([x, z, door], i) => {
+      const w = 11.4, d = i === 4 ? 8 : 9.2, back = door === 's' ? -1 : 1, name = i ? 'Seminar room' : 'MLT 401';
+      const slot = Array.from({length: 4}, (_, n) => ({at: 1.8 + n * 2.6, type: 'window', w: 1.6, h: .4, sill: 1.95}));
+      room(m, x, z, w, d, {door, at: 4.6, label: name, caption: `${name}\n60 seats`, inner: door === 's' ? {n: slot} : {s: slot}});
+      for (let row = 0; row < 5; row++) for (let seat = 0; seat < 12; seat++) {
+        const px = x - 3.95 + seat * .62 + (seat > 5 ? .95 : 0), pz = z - back * (d / 2 - 2.9) + back * row * 1.0;
+        chair(m, px, pz, {color: 'ruby', style: 'theatre', facing: back > 0 ? 0 : Math.PI});
+        if (vary(px + pz * 3) < .1) person(m, px, pz, {seated: true, facing: back > 0 ? 0 : Math.PI});
+      }
+      const wallZ = z - back * (d / 2 - .1);
+      m.box('white', x - 1, 1.75, wallZ, 3.2, 1.3, .05); m.box('paleWood', x + 2.4, .4, wallZ + back * 1, 1.5, .76, .6);
+      for (const dx of [-3.6, 0, 3.6]) for (const dz of [-2.4, 1.2]) troffer(m, x + dx, z + dz, m.ceiling, .6, .6, false);
+    });
+    theatreViews.push(shot('Meeting room MLT 401', [36.6, 1.66, 9.2], [29, .7, 3.4]));
   } else if (level.id === '2') {
-    for (const x of [32.4, 39.4, 46.4]) {
-      partition(m, x, 13.5, 5.7, 7.6);
-      desk(m, x, 12.6);
-    }
-    partition(m, 41, 22.5, 13.1, 4.3);
-  }
+    for (const x of [30.4, 37.6, 44.8]) { room(m, x, 9.5, 6.4, 7.6, {label: 'Office', caption: 'Office'}); desk(m, x, 8.8, {occupied: x < 33}); cabinet(m, x, 6, 3.4); troffer(m, x, 9.5, m.ceiling, .6, .6, false); }
+    room(m, 39, 23, 16, 5, {door: 'n', label: 'Store', caption: 'Storage'});
+    for (let i = 0; i < 5; i++) stack(m, 33.6 + i * 2.8, 24.4, 2.4, {archive: true});
+    theatreViews.push(shot('Office corridor', [28, 1.66, 17.6], [46, 1.2, 14.4]));
+  } else for (let x = 27; x < 48; x += 3.6) troffer(m, x, 28, m.ceiling, .6, .6, false);
   return theatreViews;
 }
 
-function upperCore(m) {
-  partition(m, 7.3, 10.45, 9.8, 5.95);
-  for (const x of [4.05, 6.20, 8.35, 10.50]) {
-    m.box('steel', x, 1.28, 13.48, 1.69, 2.45, .13);
-    m.box('black', x, 1.28, 13.57, .026, 2.4, .019);
-  }
+function upperCore(m, level) {
+  room(m, 7.3, 10.45, 9.8, 5.95, {door: 'n', at: 3.6, label: 'WC'});
+  wall(m, P(2.4, 10.7), P(12.2, 10.7));
+  toilets(m, 6, 9.05, 6.6, 2.7, 5);
+  lifts(m, [4.05, 6.2, 8.35, 10.5], 13.46, level.id);
+  for (const x of [4.05, 6.2, 8.35, 10.5]) m.box('steel', x, 1.2, 12.1, 1.7, 2.3, 1.7);
   for (const x of [-8.3, 22.2]) {
-    partition(m, x, 10.3, 4.3, 6.6);
-    for (let i = 0; i < 11; i++) m.box('concrete', x + .65, (i + 1) * .09, 7.55 + i * .47, 1.5, (i + 1) * .18, .49);
+    room(m, x, 10.4, 4.1, 6.4, {door: x < 0 ? 'e' : 'w', at: 2.4, label: 'Stair', leaf: 'redFrame'});
+    dogleg(m, x, 10.7, 3.4, 3.4);
   }
+  m.caption('Lifts · WC', 7.3, 10.4, 4.6); m.caption('Stair', -8.3, 10.4, 2.8); m.caption('Stair', 22.2, 10.4, 2.8);
+}
+
+// Room bays around the core: x0, z0, x1, z1, corridor side, walls to draw.
+const towerBays = {
+  A: [-10.7, -.2, -4.5, 5.9, 's', 'esw'], B: [-.2, .4, 7.1, 5.9, 's', 'esw'], C: [7.1, .4, 13.6, 5.9, 's', 'esw'], D: [14.6, 1.6, 20, 5.9, 's', 'esw'], E: [20, 1.6, 25.8, 5.9, 's', 'esw'],
+  F: [-12, 15.5, -5.2, 19.9, 'n', 'new'], G: [-2.6, 15.5, 4.4, 19.5, 'n', 'new'], H: [4.4, 15.5, 11, 22, 'n', 'new'], I: [11, 15.5, 17, 23.4, 'n', 'new'],
+};
+const programmes = {
+  teaching: {A: ['class', 'Classroom'], B: ['class', 'Classroom'], C: ['class', 'Classroom'], D: ['office', 'Office'], E: ['office', 'Office'], F: ['office', 'Office'], G: ['office', 'Office'], H: ['class', 'Classroom'], I: ['class', 'Classroom']},
+  institute: {A: ['class', 'Classroom'], B: ['reception', 'Confucius Institute'], C: ['class', 'Classroom'], D: ['office', 'Office'], E: ['office', 'Office'], F: ['class', 'Classroom'], G: ['lounge', 'Reading corner'], H: ['class', 'Classroom'], I: ['open', 'Staff room']},
+  executive: {A: ['executive', 'Executive office'], B: ['reception', 'Reception'], C: ['board', 'Meeting room'], D: ['office', 'Office'], E: ['executive', 'Executive office'], F: ['office', 'Office'], G: ['lounge', 'Waiting area'], H: ['open', 'Open-plan office'], I: ['open', 'Open-plan office']},
+};
+
+function furnish(m, type, [x0, z0, x1, z1, door]) {
+  const x = (x0 + x1) / 2, z = (z0 + z1) / 2, w = x1 - x0, d = z1 - z0, inward = door === 's' ? -1 : 1;
+  if (type === 'class') {
+    const cols = Math.floor((w - 1) / 1.25), rows = Math.floor((d - 2.2) / 1.05);
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+      const px = x + (c - (cols - 1) / 2) * 1.25, pz = z0 + 2.2 + r * 1.05;
+      if (door === 'n' && r === 0 && c === cols - 1) continue;
+      m.box('paleWood', px, .73, pz, .62, .03, .46); for (const s of [-1, 1]) { m.box('steel', px + s * .28, .36, pz, .025, .72, .4); }
+      chair(m, px, pz + .46); if (vary(px * 2 + pz * 5) < .3) person(m, px, pz + .46, {seated: true});
+    }
+    // The board hangs on the west wall end for north-corridor rooms, or on a stand by the glazing.
+    m.box('white', x - .3, 1.5, z0 + .2, Math.min(2.8, w - 2.4), 1.15, .04); m.box('steel', x - .3, .92, z0 + .23, Math.min(2.8, w - 2.4), .03, .08);
+    for (const s of [-1, 1]) m.box('steel', x - .3 + s * 1.1, .75, z0 + .18, .04, 1.5, .04);
+  } else if (type === 'board') {
+    m.soft('paleWood', x, .73, z, w - 2.2, .07, 1.35); for (const s of [-1, 1]) m.box('paleWood', x + s * (w / 2 - 2), .36, z, .5, .7, .7);
+    const n = Math.floor((w - 2.6) / .8);
+    for (let i = 0; i < n; i++) for (const s of [-1, 1]) { const px = x + (i - (n - 1) / 2) * .8; chair(m, px, z + s * 1.08, {style: 'office', color: 'black', facing: s > 0 ? 0 : Math.PI}); if (vary(px + s) > .7) person(m, px, z + s * 1.08, {seated: true, facing: s > 0 ? 0 : Math.PI}); }
+    m.box('black', x0 + .1, 1.55, z, .05, .8, 1.4); m.box('screenGlow', x0 + .13, 1.55, z, .01, .74, 1.34); m.box('white', x1 - .1, 1.5, z, .04, 1.1, 1.8);
+  } else if (type === 'reception') {
+    m.box('walnut', x, .52, z, 2.8, 1.04, .6); m.box('white', x, 1.06, z, 3, .05, .75);
+    computer(m, x - .5, z, door === 's' ? Math.PI : 0, 1.08); chair(m, x - .5, z + inward * .8, {style: 'office', color: 'black', facing: door === 's' ? Math.PI : 0}); person(m, x - .5, z + inward * .8, {seated: true, facing: door === 's' ? Math.PI : 0});
+    cabinet(m, x, z + inward * (d / 2 - .5), 2.6, {height: 1.1, facing: door === 's' ? 0 : Math.PI}); for (const s of [-1, 1]) plant(m, x + s * (w / 2 - .6), z + inward * (d / 2 - .7));
+    for (const s of [0, 1, 2]) chair(m, x0 + .6, z - inward * .4 + s * inward * .7, {facing: -Math.PI / 2, color: 'black'});
+  } else if (type === 'lounge') {
+    m.soft('navy', x, .28, z + .9, 2.3, .42, .85); m.soft('navy', x, .6, z + 1.24, 2.3, .52, .2); for (const s of [-1, 1]) { m.soft('navy', x + s * 2.1, .28, z - .1, .85, .42, .85, 0); m.soft('navy', x + s * 2.45, .6, z - .1, .2, .5, .85); }
+    m.box('walnut', x, .38, z - .1, 1.2, .05, .6); m.box('paper', x, .42, z - .1, .3, .02, .22); plant(m, x1 - .5, z1 - .6);
+  } else if (type === 'open') {
+    for (const px of [x0 + 1.5, x1 - 1.6]) for (let pz = z0 + 2.4; pz < z1 - 1.2; pz += 2.2) { desk(m, px, pz, {occupied: vary(px * pz) > .45}); m.box('blue', px, .95, pz - .42, 1.6, .5, .04); }
+  } else {
+    const executive = type === 'executive';
+    desk(m, x - .3, z + (door === 's' ? -.6 : .9), {executive, occupied: true, facing: door === 's' ? Math.PI : 0});
+    cabinet(m, x1 - .35, z, Math.min(2.4, d - 2), {facing: -Math.PI / 2, color: executive ? 'walnut' : 'greySteel'});
+    if (executive) { m.box('maroon', x, .012, z, w - 1.2, .02, d - 1.4); plant(m, x0 + .6, z + inward * (d / 2 - .7)); }
+  }
+  for (let px = x0 + 1.4; px < x1 - .6; px += 2.4) for (let pz = z0 + 1.4; pz < z1 - .6; pz += 2.4) troffer(m, px, pz, m.ceiling, .6, .6, false);
 }
 
 function buildShaft(m, level) {
-  const roof = ['solar', 'helipad'].includes(level.kind);
-  m.slab(roof || level.kind === 'plant' ? 'concrete' : 'greyTile', m.ring, 0, .30);
+  const roof = ['solar', 'helipad'].includes(level.kind), carpeted = level.kind === 'executive';
+  m.ceiling = 2.95;
+  m.slab(roof || level.kind === 'plant' ? 'rawConcrete' : 'greyTile', m.ring, 0, .30);
   if (roof) {
-    m.ring.forEach((a, i) => m.edge('ivory', a, next(m.ring, i), .49, .98, .21));
+    m.ring.forEach((a, i) => { m.edge('ivory', a, next(m.ring, i), .49, .98, .21); m.edge('steel', a, next(m.ring, i), 1.12, .05, .05); });
     if (level.kind === 'solar') {
-      for (const z of [5, 9, 13, 17]) for (const x of [-7, -3, 1, 5, 9, 13]) {
-        m.box('steel', x, .35, z, 1.6, .7, .79);
-        m.box('blue', x, .76, z, 2.85, .11, 1.49);
-        for (let i = -1; i <= 1; i++) m.box('steel', x + i * .69, .826, z, .035, .025, 1.42);
+      for (const z of [4.4, 8, 14.2, 17.4]) for (const x of [-7.4, -4.2, -1, 2.2, 5.4, 8.6, 11.8, 15]) {
+        if (!m.fits(x, z, 1.6)) continue;
+        // Panels tilt a few degrees to the north on an aluminium frame.
+        m.beam('navy', [x, .92, z - .8], [x, .62, z + .8], .05, 2.9); for (const dx of [-1.45, 0, 1.45]) m.beam('steel', [x + dx, .95, z - .8], [x + dx, .65, z + .8], .05, .03);
+        for (const dx of [-1.2, 1.2]) { m.box('steel', x + dx, .45, z - .7, .05, .9, .05); m.box('steel', x + dx, .3, z + .7, .05, .6, .05); }
       }
-      for (const z of [8, 12.2]) m.round('steel', 20.5, .82, z, 1.9, 1.65);
+      for (const [x, z] of [[20.5, 5], [23.4, 5], [20.5, 13.4], [23.6, 13.4]]) { m.round('steel', x, .5, z, 1.1, 1); m.part('chrome', [x, 1.25, z], [1.5, .55, 1.5], 0, false, 'ball'); }
+      room(m, 7.3, 11, 7, 3.2, {label: 'Lift motor', caption: 'Lift motor room', leaf: 'greySteel'});
+      m.caption('Solar array', -4, 11, 4.4); m.caption('Ventilators', 22, 9.2, 3.8);
     } else {
-      const corners = Array.from({length: 6}, (_, i) => P(7.3 + 8.2 * Math.cos(i * Math.PI / 3), 11.6 + 8.2 * Math.sin(i * Math.PI / 3)));
-      m.slab('dark', corners, .24, .23);
-      corners.forEach((a, i) => m.edge('white', a, next(corners, i), .245, .014, .16));
-      for (const dx of [-.93, .93]) m.box('white', 7.3 + dx, .249, 11.6, .30, .018, 3.8);
-      m.box('white', 7.3, .249, 11.6, 1.86, .018, .32);
-      partition(m, 23.6, 13.5, 4.9, 4.9);
+      const octagon = r => Array.from({length: 8}, (_, i) => P(7.3 + r * Math.cos((i + .5) * Math.PI / 4), 11.4 + r * Math.sin((i + .5) * Math.PI / 4)));
+      const pad = octagon(9.4), net = octagon(10.7), line = octagon(7.6);
+      m.slab('timber', octagon(4.2), 1.2, 1.2); m.slab('concrete', pad, 1.6, .4);
+      pad.forEach((a, i) => {
+        const b = next(pad, i); m.edge('white', line[i], next(line, i), 1.606, .012, .28); m.edge('steel', net[i], next(net, i), 1.85, .07, .07);
+        for (let t = 0; t <= 6; t++) { const p = lerp(a, b, t / 6), q = lerp(net[i], next(net, i), t / 6); m.beam('steel', [p.x, 1.5, p.z], [q.x, 1.85, q.z], .03, .03); }
+        m.ball('amber', a.x, 1.68, a.z, .16);
+      });
+      for (const dx of [-1.25, 1.25]) m.box('white', 7.3 + dx, 1.606, 11.4, .42, .012, 4);
+      m.box('white', 7.3, 1.606, 11.4, 2.2, .012, .42);
+      room(m, 22.6, 12.6, 5.2, 5, {door: 'w', label: 'Aviation', caption: 'Aviation room'}); desk(m, 22.8, 12.6); m.round('steel', 24.6, 2.2, 7.6, .07, 4.4); m.part('ruby', [24.95, 4.1, 7.6], [.7, .28, .28], 0, false, 'wheel');
+      m.caption('Helipad', 7.3, 11.4, 4);
+      return [shot('Helipad deck', [16.6, 3.3, 18.4], [5, 1.5, 9.4])];
     }
-    return [shot('Roof deck', [19.9, 1.72, 18.4], [3.2, 1.3, 10.2])];
+    return [shot('Roof deck', [18.6, 1.7, 15.9], [2, .9, 5.6])];
   }
 
-  perimeter(m, {height: 3.12, rail: .68, frame: 'steel', glazing: level.kind !== 'plant'});
-  m.slab('plaster', m.ring, 3.16, .21, [], true);
-  upperCore(m);
-  for (const x of [-8.5, -3.1, 2.5, 8, 13.5, 19]) for (const z of [4.4, 17.5]) {
-    if (m.fits(x, z, .6)) {
-      m.round('ivory', x, 1.54, z, .57, 3.08);
-      ceilingLights(m, x + 1.7, z + .4, 1.2, 2.94);
-    }
-  }
-  for (const z of [1.9, 18.5]) m.box('steel', 8.5, 2.41, z, 22, .14, .39, 0, true);
+  perimeter(m, {height: m.ceiling, rail: .68, frame: 'steel', glazing: level.kind !== 'plant'});
+  m.slab(level.kind === 'plant' ? 'rawConcrete' : 'ceilingTile', m.ring, 3.16, .21, [], true);
+  upperCore(m, level);
+  for (const [x, z] of [[-4.5, 5.9], [-.2, 5.9], [7.1, 5.9], [14.1, 5.9], [20, 5.9], [-5.2, 15.5], [-2.6, 15.5], [4.4, 15.5], [11, 15.5], [17, 15.5]]) m.round('ivory', x, 1.47, z, .5, 2.95);
+  for (let x = -9; x < 26; x += 2.4) for (const z of [6.7, 14.5]) if (m.fits(x, z, .4)) troffer(m, x, z, m.ceiling, .6, .6, false);
 
   if (level.kind === 'plant') {
-    for (const x of [-4.5, 1.2, 14.7, 19.4]) {
-      m.round('steel', x, 1.04, 5.6, 2.48, 2.08);
-      m.box('steel', x, .83, 17.8, 2.95, 1.64, 2.22);
+    for (const x of [-7.4, 2.4, 10, 19.6]) {
+      m.round('steel', x, 1.04, 3.2, 2.7, 2.08); for (const y of [.5, 1.1, 1.7]) m.round('greySteel', x, y, 3.2, 2.74, .05);
+      m.run('equipBlue', [[x, .3, 4.5], [x, .3, 6.2], [x + 2.6, .3, 6.2]], .16);
     }
-    return [shot('Service floor', [-5.4, 1.69, 13.8], [18.5, 1.53, 17.5])];
+    for (const x of [-8.6, -.4, 6.8, 13.4]) {
+      m.box('greySteel', x, .95, 18, 3.4, 1.8, 2.1); m.box('steel', x, 1.9, 18, 3.5, .06, 2.2); for (const dx of [-.8, .8]) { m.part('black', [x + dx, 1.0, 16.93], [1.2, 1.2, .06], 0, false, 'drum'); m.part('steel', [x + dx, 1.0, 16.9], [.3, .3, .08], 0, false, 'drum'); }
+      m.box('steel', x, 2.45, 16.6, 2.2, .5, .7);
+    }
+    m.box('steel', 2.4, 2.45, 16.2, 23, .5, .7);
+    m.caption('Water storage', 6, 1.2, 5); m.caption('Air handling', 3, 20.2, 5);
+    return [shot('Air-handling units', [-5.4, 1.66, 14.6], [9, 1.2, 18]), shot('Water tanks', [14.6, 1.66, 6.6], [1, 1, 3])];
   }
 
+  const plan = {...programmes[level.kind], ...level.rooms};
+  for (const [bay, [type, name]] of Object.entries(plan)) {
+    const box = towerBays[bay], [x0, z0, x1, z1, door, sides] = box;
+    const x = (x0 + x1) / 2, z = (z0 + z1) / 2, w = x1 - x0, d = z1 - z0;
+    room(m, x, z, w, d, {door, at: w / 2 - 1.1, label: name.length > 16 ? undefined : name, caption: name, sides, glass: !['office', 'open'].includes(type)});
+    if (carpeted) m.box(type === 'board' || type === 'executive' ? 'maroon' : 'greyCarpet', x, .006, z, w - .14, .012, d - .14);
+    furnish(m, type, box);
+  }
+  for (const [x, z, facing] of [[13.6, 14.9, 1.6], [-3.4, 9.8, .2], [16.4, 9, 2.8]]) person(m, x, z, {facing});
   const executive = level.kind === 'executive';
-  for (const [x, z] of [[-5.5, 4.5], [2.8, 4.5], [12.2, 4.5], [21.0, 4.5], [-5.5, 16.8], [2.8, 18.0], [12.2, 19], [20.9, 14.9]]) {
-    const w = x > 18 ? 5.7 : 7.65;
-    const d = z > 16 ? 5.0 : 5.6;
-    partition(m, x, z, w, d, true);
-    if (executive) {
-      if (x > 9 && x < 19) table(m, x, z, 3.8, 1.23, {seats: 3});
-      else {desk(m, x - .65, z - .75); m.box('walnut', x, .46, z - 2.35, 3.4, .92, .42);}
-    } else if (z < 8) course(m, x, z, w, d, 3, Math.floor(w - 1));
-    else desk(m, x, z);
-  }
-  if (level.kind === 'institute') {
-    m.box('walnut', -2.5, 1.08, 11.8, 2.9, .96, .56);
-    m.box('ruby', -2.5, 1.71, 11.83, 2.58, .33, .17);
-    for (const x of [-5, -.6]) m.round('foliage', x, .59, 11.1, .54, 1.07);
-  }
-  return [shot(executive ? 'Executive office corridor' : 'Teaching and office corridor', [-8.05, 1.69, 14.1], [16.1, 1.45, 12.2]),
-    shot(executive ? 'Meeting room' : 'Classroom', [11.15, 1.69, 6.7], [12.8, 1.51, 2.2])];
+  return [shot('Lift lobby', [-4.4, 1.66, 14.5], [12, 1.3, 14.1]),
+    shot(plan.C[1], [8, 1.66, 5.2], [11.6, .9, 1.2]),
+    shot(executive ? plan.E[1] : plan.A[1], executive ? [20.7, 1.66, 5.2] : [-9.9, 1.66, 5.2], executive ? [23.8, .9, 2.4] : [-6.4, .8, .8])];
 }
 
 export function buildInteriorFloor(id, level, eye = false) {
   const {ring, envelope} = interiorEnvelope(id, level.kind);
   const model = new FloorMesh(ring, eye);
-  const views = envelope === 'library' ? buildLibrary(model, level) : envelope === 'podium' ? buildPodium(model, level) : buildShaft(model, level);
+  const views = {library: buildLibrary, podium: buildPodium, tower: buildShaft, civil: buildCivil, labs: buildCivilLabs}[envelope](model, level);
   const object = model.finish();
   const envelopeBounds = new THREE.Box2().setFromPoints(ring.map(p => new THREE.Vector2(p.x, p.z)));
-  const center = envelopeBounds.getCenter(new THREE.Vector2());
+  const center = envelopeBounds.getCenter(new THREE.Vector2()), size = envelopeBounds.getSize(new THREE.Vector2());
   object.position.set(-center.x, 0, -center.y);
   return {
-    object, views, center, width: envelopeBounds.getSize(new THREE.Vector2()).length(),
-    setEye(value) { model.enclosure.visible = value; },
+    object, views, center, size, width: size.length(),
+    setEye(value) { model.enclosure.visible = value; model.captions.visible = !value; },
     dispose() { model.dispose(); },
   };
 }
