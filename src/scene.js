@@ -45,5 +45,5 @@ export function updateRain(points, dt, camera) { if (!points.visible) return; po
 
 export function animate(sceneKit, handlers = {}) {
   const { renderer, composer, scene, camera, controls, bloom } = sceneKit; let last = performance.now(), smoothed = 60;
-  renderer.setAnimationLoop((now) => { const dtMs = Math.min(80, Math.max(1, now - last)); last = now; const dt = dtMs / 1000; controls.update(); handlers.update?.(dt, now / 1000); const fps = 1000 / dtMs; smoothed = smoothed * 0.93 + fps * 0.07; handlers.onFrame?.(smoothed, renderer.info); if (bloom.enabled) composer.render(); else renderer.render(scene, camera); });
+  renderer.setAnimationLoop((now) => { const dtMs = Math.min(80, Math.max(1, now - last)); last = now; if (handlers.isActive && !handlers.isActive()) return; const dt = dtMs / 1000; controls.update(); handlers.update?.(dt, now / 1000); const fps = 1000 / dtMs; smoothed = smoothed * 0.93 + fps * 0.07; handlers.onFrame?.(smoothed, renderer.info); if (bloom.enabled) composer.render(); else renderer.render(scene, camera); });
 }
