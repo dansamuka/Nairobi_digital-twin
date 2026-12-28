@@ -4,22 +4,7 @@ A source-auditable, real-time 3D reconstruction of Nairobi CBD and its near skyl
 
 ## Status
 
-**v1.0 implementation complete through Phase 9.**
-
-The viewer is cumulative and phase-switchable: choose P1–P9 in the left panel to see exactly what each phase adds.
-
-| Phase | Status | What becomes viewable |
-|---|---|---|
-| P0 | ✅ | Ground-truth registry, projection, source confidence, camera plan and technical architecture. |
-| P1 | ✅ | Geospatial greybox: OSM context, roads, parks, rail, terrain scaffold and source-positioned landmark proxies. |
-| P2 | ✅ | Architecture-specific neutral landmark models for the principal Nairobi anchors. |
-| P3 | ✅ | PBR materials, Nairobi daylight/solar path, atmospheric sky, shadows and environment lighting. |
-| P4 | ✅ | Trees, streetlights, benches, civic flags, park detail and Uhuru Park water. |
-| P5 | ✅ | Moving cars, matatus, boda-bodas, pedestrians and commuter rail. |
-| P6 | ✅ | Night lighting, emissive windows, rain, haze, wet-road response and bloom. |
-| P7 | ✅ | Low/Medium/High/Ultra/Auto quality controls and live renderer diagnostics. |
-| P8 | ✅ | Landmark inspector, guided camera tour, camera presets and full product controls. |
-| P9 | ✅ | Release/QA state, documented caveats, source attribution and reproducible build pipeline. |
+Three areas share one renderer, controls, traffic and people: **Nairobi CBD**, **UoN Main Campus** and **Mamlaka Hill Chapel, Ruaka**. All maps are pinned, so the published site needs no outside map service. The CBD audit, sources and limits are in [`docs/CBD.md`](docs/CBD.md).
 
 ## Run
 
@@ -31,7 +16,7 @@ python -m http.server 8000
 
 Open `http://localhost:8000`.
 
-This mode loads Three.js and proj4 from jsDelivr, so it needs an internet connection. The published site does not: GitHub Pages serves the bundled build (`npm run build`), and `scripts/validate-build.mjs` fails the build if it depends on an outside library host. Only the optional live CBD map data (Overpass) comes from elsewhere.
+This mode loads Three.js and proj4 from jsDelivr, so it needs an internet connection. The published site does not: GitHub Pages serves the bundled build (`npm run build`), and `scripts/validate-build.mjs` fails the build if it depends on an outside library host.
 
 ### Vite
 
@@ -49,15 +34,11 @@ npm run build
 
 ## Viewer controls
 
-- **P1–P9** — inspect the project cumulatively by implementation phase.
-- **Time** — 0–24 h solar/day-night control from P3 onward.
-- **Weather** — Clear / Haze / Rain from P6 onward.
-- **Activity** — traffic and pedestrian density from P5 onward.
-- **Quality** — Auto / Low / Medium / High / Ultra from P7 onward.
-- **Landmark labels** — toggle source-labelled anchors.
-- **Camera validation** — seven fixed geographic views.
-- **Tour** — guided camera cycle from P8 onward.
-- **Landmark inspector** — in P8/P9 click a detailed landmark to inspect source-confidence metadata.
+- **Places, Viewpoints, Tour** — fly to a landmark or a fixed view, or cycle through them.
+- **Layers** — labels, roads, Expressway, below-grade paths, trees, vehicles and people, movement, Upper Hill skyline.
+- **Lighting** — time of day (0–24 h), weather, traffic density and picture quality in the CBD.
+- **Inspector** — click any building for its map source and how its height was obtained.
+- **Explore interior** — KICC in the CBD; the Towers, Civil wing and library on the campus.
 
 ## Geographic contract
 
@@ -66,8 +47,6 @@ npm run build
 - Local origin: **KICC**
 - Runtime: **1 Three.js unit = 1 metre**
 - East = +X, North = -Z, Up = +Y
-
-The app attempts live OpenStreetMap/Overpass geometry first. If public Overpass endpoints are rate-limited or unreachable, it visibly switches to a deterministic fallback rather than presenting fallback geometry as sourced OSM data.
 
 ## Moving around
 
@@ -88,13 +67,13 @@ Road corners, kerbs and paint are drawn by `src/junctions.js`, driving is in `sr
 - Three.js `0.185.1`
 - Proj4 `2.22.0`
 - Vite `8.2.2`
-- WebGLRenderer + EffectComposer/UnrealBloomPass
+- WebGLRenderer with a progressive refinement pass
 - Sky.js atmospheric sky
 - InstancedMesh for repeated trees, lamps, vehicles and pedestrians
 
 ## Important accuracy note
 
-This is a **visual/geographic digital-twin baseline**, not a cadastral, engineering, survey, traffic-engineering, or photogrammetry product. Landmark placement is source-auditable, but several façade details, secondary-building heights, activity patterns and the current broad terrain surface are controlled visual approximations where authoritative open data is unavailable.
+This is a **visual/geographic digital-twin baseline**, not a cadastral, engineering, survey, traffic-engineering, or photogrammetry product. Landmark placement is source-auditable, but several façade details, secondary-building heights, activity patterns and the flat ground are controlled visual approximations where authoritative open data is unavailable.
 
 See:
 

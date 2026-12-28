@@ -1,5 +1,7 @@
 # v1.0 Release Checklist
 
+> **Superseded for the CBD (December 2026).** The phased viewer and live map described here were replaced; see [CBD.md](CBD.md).
+
 ## Build and data
 - [x] Structured source manifest loads.
 - [x] Camera target IDs resolve.

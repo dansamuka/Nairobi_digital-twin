@@ -1,5 +1,7 @@
 # Technical Architecture
 
+> **Superseded for the CBD (December 2026).** The phased viewer and live map described here were replaced; see [CBD.md](CBD.md).
+
 ## Baseline stack
 
 - Three.js `0.185.1`

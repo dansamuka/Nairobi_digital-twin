@@ -54,15 +54,21 @@ export class RoadIndex {
   near(p) { return this.map.get(Math.floor(p.x / this.cell) + ',' + Math.floor(p.z / this.cell)) || []; }
   /** Distance outside each nearby carriageway (negative inside), nearest first, with the direction away from it. */
   field(p) {
-    const best = new Map();
+    const best = [], px = p.x, pz = p.z;
     for (const [a, b, road, ends] of this.near(p)) {
-      const dx = b.x - a.x, dz = b.z - a.z, along = ((p.x - a.x) * dx + (p.z - a.z) * dz) / (dx * dx + dz * dz || 1), t = Math.max(0, Math.min(1, along)), x = p.x - a.x - dx * t, z = p.z - a.z - dz * t, l = Math.hypot(x, z), half = this.roads[road].width / 2, size = Math.hypot(dx, dz) || 1;
-      const past = size * ((ends & 1) && along < 0 ? -along : (ends & 2) && along > 1 ? along - 1 : 0), side = Math.abs(x * dz - z * dx) / size;
+      const half = this.roads[road].width / 2, reach = half + 10;
+      // Most listed segments are too far away to matter; reject them before any square root.
+      if (px < Math.min(a.x, b.x) - reach || px > Math.max(a.x, b.x) + reach || pz < Math.min(a.z, b.z) - reach || pz > Math.max(a.z, b.z) + reach) continue;
+      const dx = b.x - a.x, dz = b.z - a.z, along = ((px - a.x) * dx + (pz - a.z) * dz) / (dx * dx + dz * dz || 1), t = along < 0 ? 0 : along > 1 ? 1 : along, x = px - a.x - dx * t, z = pz - a.z - dz * t, q = x * x + z * z;
+      if (q > reach * reach) continue;
+      const l = Math.sqrt(q), size = Math.sqrt(dx * dx + dz * dz) || 1;
+      const past = size * ((ends & 1) && along < 0 ? -along : (ends & 2) && along > 1 ? along - 1 : 0);
       // Roads end almost square, so a wide one does not spill over the far kerb.
-      const d = past ? Math.max(side - half, past - 1.5) : l - half, old = best.get(road);
-      if (!old || d < old.d) best.set(road, { d, road, x: x / (l || 1), z: z / (l || 1), past });
+      const d = past ? Math.max(Math.abs(x * dz - z * dx) / size - half, past - 1.5) : l - half;
+      let old = null; for (const o of best) if (o.road === road) { old = o; break; }
+      if (!old) best.push({ d, road, x: x / (l || 1), z: z / (l || 1), past }); else if (d < old.d) { old.d = d; old.x = x / (l || 1); old.z = z / (l || 1); old.past = past; }
     }
-    return [...best.values()].sort((a, b) => a.d - b.d);
+    return best.length > 1 ? best.sort((a, b) => a.d - b.d) : best;
   }
   /** True when another road covers the point, by more than `margin` metres. */
   covered(p, self, margin = .3, test = () => true) {

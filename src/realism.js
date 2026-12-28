@@ -26,6 +26,8 @@ float rFbm(vec2 p){ return rNoise(p)*.5+rNoise(p*2.13+7.1)*.27+rNoise(p*4.31+3.7
 
 const FRAGMENTS = {
   plain: '',
+  // Window panes that light up in irregular groups after dark.
+  pane: '',
   // Rain streaks, soot under edges and red-soil splash at the base of walls.
   weather: /* glsl */`
     { vec3 n=normalize(vRN); float up=abs(n.y);
@@ -178,7 +180,7 @@ export function enhance(material, kind = 'plain', { amount = 1, curtain = false,
       .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
         ${kind === 'facade' ? 'roughnessFactor=mix(.90,.10,rGlass); metalnessFactor=mix(0.,.30,rGlass);' : ''}`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-        ${kind === 'facade' ? 'totalEmissiveRadiance+=mix(vec3(1.,.62,.28),vec3(.82,.92,1.),step(.7,rWarm))*rGlow*.95;' : ''}`)
+        ${kind === 'facade' ? 'totalEmissiveRadiance+=mix(vec3(1.,.62,.28),vec3(.82,.92,1.),step(.7,rWarm))*rGlow*.95;' : ''}${kind === 'pane' ? 'if(uNight>0.){ vec3 q=floor(vec3(vRW.x/2.7,vRW.y/3.3,vRW.z/2.7)); float h=rHash(q.xz+q.y*7.13); totalEmissiveRadiance+=mix(vec3(1.,.66,.33),vec3(.8,.9,1.),step(.8,rHash(q.zx+3.1)))*step(.58,h)*uNight*(.22+.4*h); }' : ''}`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
         reflectedLight.directSpecular*=uDirectSpecular; reflectedLight.indirectDiffuse*=uIndirect;`);
   };

@@ -1,5 +1,7 @@
 # Viewable Milestones — Acceptance by What You Can Actually See
 
+> **Superseded for the CBD (December 2026).** The phased viewer and live map described here were replaced; see [CBD.md](CBD.md).
+
 A phase is not complete merely because code exists. The user must be able to inspect the promised visual result in the running viewer.
 
 ## P0 — Research & Ground Truth

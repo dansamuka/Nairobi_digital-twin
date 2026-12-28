@@ -22,6 +22,8 @@ import {administrationProfile} from './campus-administration.js';
 import {footbridgeRing,footbridgeWalk} from './campus-footbridge.js';
 import {addEntrance, entranceProfiles, resolveEntrance, customBridgeWays} from './campus-entrances.js';
 import {createInteriorView} from './campus-interior-view.js';
+import {campusInteriors,interiorSources} from './campus-interior-data.js';
+import {buildInteriorFloor} from './campus-interior-mesh.js';
 import './campus-interiors.css';
 const architecturalProfiles={...scienceProfiles,admin:administrationProfile,...entranceProfiles};
 import { spatialSnapshot, projection, projectPoint, resolveLandmark, isRing, ringPoints, polygonCentroid, sourceUrl, sourceHeight, contextBuildings, pointInPolygon, wayPoints } from './campus-spatial.js';
@@ -82,7 +84,7 @@ export function createCampus(host){
   const buildings=new THREE.Group(),roads=new THREE.Group(),foliage=new THREE.Group(),landscape=new THREE.Group(),life=new THREE.Group(),underground=new THREE.Group();underground.visible=false;scene.add(landscape,buildings,roads,foliage,life,underground);
   const traffic=createTrafficLayer({isActive:()=>active&&!interior.active});
   const view=createProgressiveRenderer({renderer,scene,camera,sun,controls,onPresent:placeLabels,overlay:traffic.scene});traffic.attach(view);
-  const interior=createInteriorView(host,camera,controls,renderer,{
+  const interior=createInteriorView(host,camera,controls,renderer,{interiors:campusInteriors,sources:interiorSources,buildFloor:buildInteriorFloor,
     onEnter(){controls.setMode('orbit');view.setEnabled(false);},
     onExit(){controls.setMode('earth');view.setEnabled(active);view.invalidate();requestDraw();traffic.run();},
     redraw:requestDraw,

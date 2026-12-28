@@ -46,7 +46,7 @@ const palette={
 };
 const paints={mullion:0x5d5142,red:0x9a2230,blue:0x58b4d6,steel:0xb9bdbd,dark:0x2b2f31,letters:0x3b3f42,hedge:0x4a6530,blueTrim:0x3f9fc9,brownRed:0x6e3a30,maroon:0x7a2c28,navy:0x232f4b,policeRed:0xc4242b,policeYellow:0xf0bd1a,creamLine:0xb9ad8a,skyPanel:0x9cc6da,brass:0xb08a3e};
 
-class Model{
+export class Model{
   constructor(points,height,surfaces,seed,neighbours=[]){
     this.neighbours=neighbours;
     this.group=new THREE.Group();this.points=points;this.h=height;this.surfaces=surfaces;this.random=seededRandom(seed);

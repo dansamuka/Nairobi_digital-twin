@@ -62,28 +62,39 @@ try{
     if(m.method==='Runtime.consoleAPICalled'&&m.params.type==='error')errors.push(m.params.args.map(a=>a.value||a.description).join(' '));
   });
   await command('Runtime.enable');await command('Page.enable');await command('Network.enable');
-  // Test offline-safe startup; the city view may request external OSM data
-  // and is expected to fall back, but the campus must not need any of it.
+  // Every view must start offline: maps are pinned in the build.
   await command('Network.setBlockedURLs',{urls:['https://*']});
   await command('Page.navigate',{url:url+'#uon-campus'});
-  await until(()=>evaluate("document.querySelector('.campus-source')?.dataset.mode === 'snapshot'"),'campus snapshot and WebGL initialization');
-  assert(await evaluate("document.querySelector('#tab-campus').getAttribute('aria-selected')==='true' && !!document.querySelector('.campus-viewport canvas')"));
-  assert(await evaluate("document.querySelector('.campus-confidence').textContent.includes('492 context')"));
+  await until(()=>evaluate("document.querySelector('#campus-view .campus-source')?.dataset.mode === 'snapshot'"),'campus snapshot and WebGL initialization');
+  assert(await evaluate("document.querySelector('#tab-campus').getAttribute('aria-selected')==='true' && !!document.querySelector('#campus-view .campus-viewport canvas')"));
+  assert(await evaluate("document.querySelector('#campus-view .campus-confidence').textContent.includes('492 context')"));
   const click=(sel,text)=>evaluate(`(() => {const b=[...document.querySelectorAll(${JSON.stringify(sel)})].find(e=>e.textContent.includes(${JSON.stringify(text)}));if(!b)return false;b.click();return true;})()`);
-  assert(await click('.campus-presets button','Uhuru Highway · roundabout'));
-  assert(await evaluate("(()=>{const b=document.querySelector('[data-layer=underground]');b.click();const on=b.checked;b.click();return on&&!b.checked})()"));
-  assert(await click('.campus-list button','Hyslop'));
-  assert(await evaluate("document.querySelector('.campus-inspector h2').textContent.includes('Hyslop') && !document.querySelector('.campus-inspector').classList.contains('hidden')"));
-  await evaluate("document.querySelector('.campus-inspector .inspector-close').click()");
-  assert(await click('.campus-presets button','Uhuru Highway · roundabout'));
+  assert(await click('#campus-view .campus-presets button','Uhuru Highway · roundabout'));
+  assert(await evaluate("(()=>{const b=document.querySelector('#campus-view [data-layer=underground]');b.click();const on=b.checked;b.click();return on&&!b.checked})()"));
+  assert(await click('#campus-view .campus-list button','Hyslop'));
+  assert(await evaluate("document.querySelector('#campus-view .campus-inspector h2').textContent.includes('Hyslop') && !document.querySelector('#campus-view .campus-inspector').classList.contains('hidden')"));
+  await evaluate("document.querySelector('#campus-view .campus-inspector .inspector-close').click()");
+  assert(await click('#campus-view .campus-presets button','Uhuru Highway · roundabout'));
   // Exercise tab navigation and reuse of the canvas without creating a
-  // second renderer. Network-blocked CBD starts with its existing fallback.
+  // second renderer.
   await evaluate("document.querySelector('#tab-cbd').click()");
   await until(()=>evaluate("!!document.querySelector('#city-view canvas') && document.querySelector('#tab-cbd').getAttribute('aria-selected')==='true'"),'CBD tab');
+  await until(()=>evaluate("document.querySelector('#city-view .campus-source')?.dataset.mode === 'snapshot'"),'CBD snapshot, streets and traffic',240_000);
+  assert(await evaluate("document.querySelector('#city-view .campus-confidence').textContent.includes('22 landmarks on mapped outlines')"));
+  assert(await click('#city-view .campus-list button','Times Tower'));
+  assert(await evaluate("document.querySelector('#city-view .campus-inspector h2').textContent==='Times Tower' && document.querySelector('#city-view .interior-enter').hidden"));
+  assert(await click('#city-view .campus-list button','Kenyatta International'));
+  await evaluate("document.querySelector('#city-view .interior-enter').click()");
+  assert(await evaluate("document.querySelector('#city-view').classList.contains('interior-open') && document.querySelectorAll('#cbd-interior-floor option').length===5"));
+  await evaluate("document.querySelector('#city-view .interior-back').click()");
+  assert(await evaluate("!document.querySelector('#city-view').classList.contains('interior-open')"));
+  await evaluate("(()=>{const l=document.querySelector('#city-view .campus-light');l.value=19.5;l.oninput();const w=document.querySelector('.cbd-weather');w.value='rain';w.onchange();})()");
+  await until(()=>evaluate("document.querySelector('#city-view .campus-time').textContent==='19:30'"),'evening lighting');
+  assert(await click('#city-view .campus-presets button','City Square'));
   await evaluate("document.querySelector('#tab-campus').click()");
-  await until(()=>evaluate("document.querySelector('#tab-campus').getAttribute('aria-selected')==='true' && document.querySelectorAll('.campus-viewport canvas').length===1"),'return to campus');
+  await until(()=>evaluate("document.querySelector('#tab-campus').getAttribute('aria-selected')==='true' && document.querySelectorAll('#campus-view .campus-viewport canvas').length===1"),'return to campus');
   assert.deepEqual(errors,[],'Unexpected JavaScript/console errors');
-  console.log('OK: production browser campus WebGL init, snapshot counts, preset, underground overlay toggle, Hyslop inspector and CBD/campus tab switching');
+  console.log('OK: production browser campus WebGL init, snapshot counts, preset, underground overlay toggle, Hyslop inspector, CBD snapshot, landmark inspector, KICC interior, evening rain and tab switching');
 }catch(error){console.error(browserLog);throw error;}
 finally{
   socket?.close();child.kill();server.close();await delay(300);await rm(profile,{recursive:true,force:true,maxRetries:3,retryDelay:100}).catch(()=>{});
