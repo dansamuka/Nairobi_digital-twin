@@ -15,8 +15,8 @@ export const scienceProfiles={
     view:{offset:[23,19,68],y:7.6},
   },
   'science-theatre':{
-    architecture:'Rounded low auditorium mass · inset pale and dark roof surfaces · continuous raised coping',
-    confidence:'Aerial-photo interpretation; wall openings, roof levels and precise materials estimated',
+    architecture:'Waisted auditorium shell in board-marked concrete · overhanging a recessed stone base · pale coping · mushroom roof vent',
+    confidence:'Photo-referenced shell, base, coping, vent and dark roofing; levels and door positions estimated',
     visual:'https://humanresource.uonbi.ac.ke/',
     detail:'https://procurement.uonbi.ac.ke/sites/procurement.uonbi.ac.ke/files/2024-02/TENDER%20FOR%20CLEANING%20AND%20GROUNDS.pdf#page=80',
     view:{offset:[25,38,28],y:5.2},
@@ -177,38 +177,45 @@ function buildHyslop(group,points,lm,surfaces){
   for(let i=0;i<motifs.length;i++)makeBatch(group,makeReliefGlyphGeometry(i),mats.artStroke.clone(),motifs[i],'Hyslop ornamental relief '+i);
   Object.values(mats).forEach(m=>m.dispose());
 }
+/** Height of the shell rim: high at the flared north end, dipping at the waist. */
+export function theatreRim(points,h){
+  const z0=Math.min(...points.map(p=>p.z)),z1=Math.max(...points.map(p=>p.z));
+  return p=>{const t=(p.z-z0)/(z1-z0),dip=Math.exp(-(((t-.47)/.20)**2));return h+(1-t)*.75-dip*.62;};
+}
 function buildTheatre(group,points,lm,surfaces){
-  const mats=palette(surfaces),frame=roofFrame(points);if(!frame)return;
-  const h=lm.height;
-  mass(group,points,h+.20-BASE-.52,BASE+.52,mats.concrete.clone(),'Science Theatre rounded mass');
-  mass(group,points,.52,BASE,mats.plinth.clone(),'Science Theatre masonry plinth');
-  // Preserve every curved/angled OSM perimeter segment rather than replacing
-  // the two halls with boxes. Real fascia follows these edges.
-  let signed=0;
-  points.forEach((a,i)=>{const b=points[(i+1)%points.length];signed+=a.x*b.z-b.x*a.z;});
-  const sign=signed>=0?1:-1,fascia=[],belt=[],wall=[],panels=[];
-  for(let i=0;i<points.length;i++){
-    const a=points[i],b=points[(i+1)%points.length],dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz);
-    if(len<.08)continue;
-    const nx=sign*dz/len,nz=-sign*dx/len,angle=-Math.atan2(dz,dx);
-    const p=(y,offset)=>[(a.x+b.x)/2+nx*offset,y,(a.z+b.z)/2+nz*offset];
-    fascia.push({p:p(h-.18,.10),s:[len+.09,.43,.30],angle});
-    belt.push({p:p(h-.66,.07),s:[len+.02,.13,.16],angle});
-    wall.push({p:p(.47,.03),s:[len+.05,.70,.12],angle});
-    // Restrained side panels are illustrative, not a claim about actual
-    // window or entrance count; the rounded ends remain largely opaque.
-    if(len>4.4){
-      const n=Math.max(1,Math.floor(len/2.6));
-      for(let j=0;j<n;j++){
-        const t=(j+.5)*len/n;
-        panels.push({p:[a.x+dx*t/len+nx*.065,h*.54,a.z+dz*t/len+nz*.065],s:[len/n*.65,.58,.12],angle});
-      }
-    }
+  const mats=palette(surfaces),h=lm.height,n=points.length,rim=theatreRim(points,h+BASE);
+  let signed=0;points.forEach((a,i)=>{const b=points[(i+1)%n];signed+=a.x*b.z-b.x*a.z;});const sign=signed>=0?1:-1;
+  const normals=points.map((p,i)=>{const a=points[(i+n-1)%n],b=points[(i+1)%n],dx=b.x-a.x,dz=b.z-a.z,l=Math.hypot(dx,dz)||1;return {x:sign*dz/l,z:-sign*dx/l};});
+  const ring=o=>points.map((p,i)=>({x:p.x+normals[i].x*o,z:p.z+normals[i].z*o}));
+  // Loose surfaces with uv in metres; the shell leans out over a stone base.
+  function surface(name,material,build){
+    const v=[],uv=[],quad=(a,b,c,d,u0,u1,w0,w1)=>{for(const [q,s,t] of [[a,u0,w0],[b,u1,w0],[c,u1,w1],[a,u0,w0],[c,u1,w1],[d,u0,w1]]){v.push(...q);uv.push(s,t);}};
+    build(quad,(pts,y)=>{for(const f of THREE.ShapeUtils.triangulateShape(points.map(p=>new THREE.Vector2(p.x,p.z)),[]))for(const i of f){v.push(pts[i].x,typeof y==='function'?y(points[i]):y,pts[i].z);uv.push(pts[i].x,pts[i].z);}});
+    const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(v,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.computeVertexNormals();
+    material.side=THREE.DoubleSide;const mesh=new THREE.Mesh(g,material);mesh.name=name;mesh.castShadow=mesh.receiveShadow=true;group.add(mesh);
   }
-  makeBatch(group,new THREE.BoxGeometry(1,1,1),mats.pale.clone(),fascia,'Science Theatre pale curved fascia');
-  makeBatch(group,new THREE.BoxGeometry(1,1,1),mats.seam.clone(),belt,'Science Theatre fascia reveal');
-  makeBatch(group,new THREE.BoxGeometry(1,1,1),mats.plinth.clone(),wall,'Science Theatre perimeter base');
-  makeBatch(group,new THREE.BoxGeometry(1,1,1),mats.groundglass.clone(),panels,'Science Theatre illustrative clerestories');
+  const band=(quad,A,B,ya,yb)=>{let s=0;A.forEach((a,i)=>{const j=(i+1)%n,b=A[j],l=Math.hypot(b.x-a.x,b.z-a.z),f=(y,k)=>typeof y==='function'?y(points[k]):y;
+    quad([a.x,f(ya,i),a.z],[b.x,f(ya,j),b.z],[B[j].x,f(yb,j),B[j].z],[B[i].x,f(yb,i),B[i].z],s,s+l,0,1);s+=l;});};
+  const base=ring(-1.45),lower=ring(-.28),edge=ring(0),lip=ring(.16),inner=ring(-.55),low=2.45;
+  surface('Science Theatre recessed stone base',mats.plinth.clone(),q=>band(q,base,base,BASE,low+.1));
+  surface('Science Theatre board-marked shell',mats.concrete.clone(),(q,cap)=>{band(q,lower,edge,low,rim);cap(lower,low);});
+  surface('Science Theatre pale coping',mats.pale.clone(),q=>{const top=p=>rim(p)+.16,under=p=>rim(p)-.36;band(q,lip,lip,under,top);band(q,lip,inner,top,top);band(q,inner,inner,p=>rim(p)-.5,top);band(q,edge,lip,under,under);});
+  surface('Science Theatre roof',surfaces.science.material('roofPale',{color:0xc9c0b6}),(q,cap)=>cap(inner,p=>rim(p)-.34));
+  // Vertical board joints around the overhanging shell.
+  const joints=[];
+  points.forEach((p,i)=>{const j=(i+1)%n,r=points[j],l=Math.hypot(r.x-p.x,r.z-p.z),k=Math.max(1,Math.round(l/.42));
+    for(let c=0;c<k;c++){const t=c/k,x=p.x+(r.x-p.x)*t,z=p.z+(r.z-p.z)*t,top=rim({x,z})-.36,nx=normals[i].x*(1-t)+normals[j].x*t,nz=normals[i].z*(1-t)+normals[j].z*t;
+      joints.push({p:[x-nx*.12,(low+top)/2,z-nz*.12],s:[.03,top-low,.06],angle:Math.atan2(nx,nz)});}});
+  makeBatch(group,new THREE.BoxGeometry(1,1,1),mats.seam.clone(),joints,'Science Theatre board joints');
+  // Weathered darker roofing over the flared end, then the mushroom vent.
+  const vent={x:-15.7,z:86.4},vy=rim(vent)-.36;
+  const patch=new THREE.Shape([[-18.6,78.6],[-17.4,72.9],[-16,71.6],[-6.3,75.2],[-5.6,76.4],[-9.3,82]].map(([x,z])=>new THREE.Vector2(x,-z))),pg=new THREE.ShapeGeometry(patch,1).rotateX(-Math.PI/2),pp=pg.attributes.position;
+  for(let i=0;i<pp.count;i++)pp.setY(i,rim({x:pp.getX(i),z:pp.getZ(i)})-.24);pg.computeVertexNormals();const dark=new THREE.Mesh(pg,surfaces.science.material('roofPale',{color:0x8d7d72}));dark.receiveShadow=true;dark.name='Science Theatre dark roofing';group.add(dark);
+  const cowl=new THREE.Mesh(new THREE.LatheGeometry([[1.45,0],[1.25,.28],[.72,.82],[.62,.95],[.62,1.12],[.86,1.16],[.80,1.34],[.35,1.46],[0,1.48]].map(q=>new THREE.Vector2(...q)),28),mats.pale.clone());
+  cowl.material.side=THREE.DoubleSide;cowl.position.set(vent.x,vy,vent.z);cowl.castShadow=cowl.receiveShadow=true;cowl.name='Science Theatre roof vent';group.add(cowl);
+  // Doors on the car-park side below the overhang.
+  const doors=[];for(const i of [18,19]){const a=base[i],r=base[i+1],x=(a.x+r.x)/2,z=(a.z+r.z)/2;doors.push({p:[x,1.35,z],s:[2.0,2.3,.16],angle:-Math.atan2(r.z-a.z,r.x-a.x)});}
+  makeBatch(group,new THREE.BoxGeometry(1,1,1),mats.door.clone(),doors,'Science Theatre doors');
   Object.values(mats).forEach(m=>m.dispose());
 }
 export function addScienceBuilding(parent,points,lm,surfaces){
@@ -216,7 +223,7 @@ export function addScienceBuilding(parent,points,lm,surfaces){
   const group=new THREE.Group();group.name=lm.name+' architectural model';
   if(lm.id==='hyslop')buildHyslop(group,points,lm,surfaces);
   else buildTheatre(group,points,lm,surfaces);
-  addCampusRoof(group,points,lm,surfaces);
+  if(lm.id==='hyslop')addCampusRoof(group,points,lm,surfaces);
   group.traverse(o=>{o.userData.id=lm.id;});
   parent.add(group);return group;
 }

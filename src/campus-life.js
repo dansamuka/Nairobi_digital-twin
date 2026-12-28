@@ -20,44 +20,27 @@ export function distanceToRoute(p,route){
   }
   return best;
 }
-/** Kenya drives on the left. x is east and z is south. */
-export function trafficPlacements(roads,random=seededRandom(311)){
-  const out=[];
-  for(const {route,width,oneway} of roads){
-    const lanes=Math.max(1,Math.round(width/3.2)),lane=width/lanes;
-    for(let l=0;l<lanes;l++){
-      let next=6+random()*22;let along=0;
-      const reverse=!oneway&&l>=lanes/2,offset=(l+.5)*lane-width/2;
-      for(let i=1;i<route.length;i++){
-        const a=route[i-1],b=route[i],dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz);
-        if(len<.1)continue;
-        while(next<along+len){
-          const t=(next-along)/len,ux=dx/len,uz=dz/len;
-          // offset < 0 is the left side of the direction of the mapped way.
-          out.push({x:a.x+dx*t-uz*offset,z:a.z+dz*t+ux*offset,angle:Math.atan2(dx,dz)+(reverse?Math.PI:0)});
-          next+=15+random()*52;
-        }
-        along+=len;
-      }
-    }
-  }
-  return out;
-}
+/** Cars stand square to the mapped aisles; any space left over is filled in rows. */
 export function parkingPlacements(areas,obstacles,routes,random=seededRandom(619)){
   const out=[];
+  function add(p,angle,points){
+    const c=Math.cos(angle),s=Math.sin(angle),corners=[[-1.1,-2.4],[1.1,-2.4],[1.1,2.4],[-1.1,2.4]].map(([a,b])=>({x:p.x+a*c+b*s,z:p.z-a*s+b*c}));
+    if(!corners.every(q=>insidePolygon(q,points))||obstacles.some(o=>corners.some(q=>insidePolygon(q,o))))return;
+    if(routes.some(r=>[p,...corners].some(q=>distanceToRoute(q,r.route)<r.width/2+.1)))return;
+    if(out.some(o=>{const d=Math.hypot(o.x-p.x,o.z-p.z);return d<2.5||(d<5&&Math.abs(Math.sin(o.angle-angle))>.2);}))return;
+    if(random()>.86)return;
+    out.push({...p,angle:angle+(random()-.5)*.05+(random()<.5?Math.PI:0)});
+  }
   for(const points of areas){
+    for(const {route,width} of routes)for(let i=1;i<route.length;i++){
+      const a=route[i-1],b=route[i],l=Math.hypot(b.x-a.x,b.z-a.z);if(l<5)continue;const ux=(b.x-a.x)/l,uz=(b.z-a.z)/l;
+      for(const side of [-1,1])for(let t=1.4;t<l-1;t+=2.65)add({x:a.x+ux*t-uz*side*(width/2+2.75),z:a.z+uz*t+ux*side*(width/2+2.75)},Math.atan2(-uz*side,ux*side),points);
+    }
     let best=0,angle=0;
     points.forEach((a,i)=>{const b=points[(i+1)%points.length],l=Math.hypot(b.x-a.x,b.z-a.z);if(l>best){best=l;angle=Math.atan2(b.z-a.z,b.x-a.x);}});
     const c=Math.cos(angle),s=Math.sin(angle),local=points.map(p=>[p.x*c+p.z*s,-p.x*s+p.z*c]);
     const u0=Math.min(...local.map(p=>p[0])),u1=Math.max(...local.map(p=>p[0])),v0=Math.min(...local.map(p=>p[1])),v1=Math.max(...local.map(p=>p[1]));
-    for(let v=v0+3,row=0;v<v1-2.5;v+=row%2?5.1:11.2,row++)for(let u=u0+1.8;u<u1-1.5;u+=2.65){
-      if(random()>.64)continue;
-      const p={x:u*c-v*s,z:u*s+v*c};
-      const corners=[[-1.1,-2.4],[1.1,-2.4],[1.1,2.4],[-1.1,2.4]].map(([a,b])=>({x:p.x+a*c-b*s,z:p.z+a*s+b*c}));
-      if(!corners.every(q=>insidePolygon(q,points))||obstacles.some(o=>corners.some(q=>insidePolygon(q,o))))continue;
-      if(routes.some(r=>distanceToRoute(p,r.route)<r.width/2+2.3))continue;
-      out.push({...p,angle:-angle+(row%2?Math.PI:0)+(random()-.5)*.05});
-    }
+    for(let v=v0+3,row=0;v<v1-2.5;v+=row%2?5.1:11.2,row++)for(let u=u0+1.8;u<u1-1.5;u+=2.65)add({x:u*c-v*s,z:u*s+v*c},-angle,points);
   }
   return out;
 }
@@ -67,13 +50,15 @@ function place(group,geometry,material,items,name){
   items.forEach((it,i)=>{o.position.set(it.x,it.y,it.z);o.rotation.set(0,it.angle||0,0);o.scale.set(...(it.s||[1,1,1]));o.updateMatrix();mesh.setMatrixAt(i,o.matrix);if(it.c!==undefined)mesh.setColorAt(i,c.set(it.c));});
   mesh.name=name;mesh.castShadow=mesh.receiveShadow=true;mesh.computeBoundingSphere();group.add(mesh);return mesh;
 }
-export function addCampusLife(group,{roads,service=[],paths,parking,obstacles}){
-  const random=seededRandom(977),moving=trafficPlacements(roads),parked=parkingPlacements(parking,obstacles,[...roads,...service,...paths]);
-  const vans=moving.filter((_,i)=>i%5===2),cars=[...moving.filter((_,i)=>i%5!==2),...parked];
+export function addCampusLife(group,{roads=[],service=[],paths,parking,obstacles,extra=[]}){
+  const random=seededRandom(977),parked=[...parkingPlacements(parking,obstacles,[...roads,...service,...paths]),...extra];
+  const vans=parked.filter((_,i)=>i%23===7),cars=parked.filter((_,i)=>i%23!==7);
   const colour=()=>vehicleColors[Math.floor(random()*vehicleColors.length)];
   const paint=vehicleMaterial();
   place(group,vehicleGeometry('car'),paint,cars.map(p=>({...p,y:.155,c:colour()})),'illustrative cars');
   place(group,vehicleGeometry('matatu'),paint,vans.map(p=>({...p,y:.155,c:random()<.72?0xecebe6:colour()})),'illustrative matatus');
+  // Yellow bay lines beside the parked rows, as seen in the campus aerial.
+  place(group,new THREE.BoxGeometry(.09,.012,4.7),enhance(new THREE.MeshStandardMaterial({color:0xd9ab2c,roughness:.9})),parked.map(p=>({x:p.x+Math.cos(p.angle)*1.32,y:.075,z:p.z-Math.sin(p.angle)*1.32,angle:p.angle})),'parking bay lines');
   const people=[];
   for(const {route} of paths){
     for(let i=1;i<route.length;i++){
@@ -96,7 +81,7 @@ export function addCampusLife(group,{roads,service=[],paths,parking,obstacles}){
   place(group,torso,fabric,people.map((p,i)=>at(p,shirts[i])),'illustrative people');
   for(const side of [-1,1]){place(group,leg(side),fabric,people.map((p,i)=>at(p,legs[i])),'illustrative people');place(group,arm(side),fabric,people.map((p,i)=>at(p,shirts[i])),'illustrative people');}
   place(group,head,fabric,people.map(p=>at(p,[0x3a2418,0x4a2f20,0x2e1c13][Math.floor(p.k*1000)%3])),'illustrative people');
-  return {vehicles:cars.length+vans.length,people:people.length};
+  return {parked:cars.length+vans.length,people:people.length};
 }
 export function addTurf(group,points,count=17000){
   const random=seededRandom(53),position=[],normal=[],colour=[];

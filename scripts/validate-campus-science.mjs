@@ -3,8 +3,8 @@ import * as THREE from 'three';
 import {landmarks} from '../src/campus-data.js';
 import {resolveLandmark} from '../src/campus-spatial.js';
 import {createCampusMaterials} from '../src/campus-visuals.js';
-import {scienceProfiles,concreteTubeGeometry,addScienceBuilding} from '../src/campus-science.js';
-import {roofProfiles,roofFrame,scienceRoofGeometry} from '../src/campus-roofs.js';
+import {scienceProfiles,concreteTubeGeometry,addScienceBuilding,theatreRim} from '../src/campus-science.js';
+import {roofProfiles,roofFrame} from '../src/campus-roofs.js';
 import {artworkGlyphs,makeReliefGlyphGeometry,reliefLinework} from '../src/campus-hyslop-art.js';
 const materials=createCampusMaterials(),parent=new THREE.Group();
 const tube=concreteTubeGeometry(16);
@@ -61,25 +61,14 @@ for(const id of Object.keys(scienceProfiles)){
     const p=new THREE.Vector3().setFromMatrixPosition(m);
     assert(Number.isFinite(p.x)&&Number.isFinite(p.y)&&Number.isFinite(p.z));
   }else{
-    assert(root.getObjectByName('Science Theatre pale curved fascia').count===model.points.length);
-    assert(root.getObjectByName('Science Theatre rounded mass'));
-    const roof= scienceRoofGeometry(model.points,lm.height+.23);
-    for(const key of ['pale','dark','coping','wall','joint']){
-      assert(roof[key].length>0&&roof[key].every(Number.isFinite),key);
-      assert.equal(roof[key].length/3*2,roof[key+'UV'].length);
-    }
-    const area=ps=>ps.reduce((sum,a,i)=>{const b=ps[(i+1)%ps.length];return sum+a.u*b.v-b.u*a.v;},0)*.5;
-    const projectedArea=arr=>{let n=0;for(let i=0;i<arr.length;i+=9)n+=Math.abs((arr[i+3]-arr[i])*(arr[i+8]-arr[i+2])-(arr[i+6]-arr[i])*(arr[i+5]-arr[i+2]))*.5;return n;};
-    const innerArea=Math.abs(area(roof.inner)),outerArea=Math.abs(area(roof.frame.local));
-    assert(innerArea<outerArea&&innerArea>outerArea*.85);
-    assert(Math.abs(projectedArea(roof.pale)+projectedArea(roof.dark)-innerArea)<.03,'Both surfaces cover the inset mapped outline without overlap');
-    assert(Math.abs(projectedArea(roof.coping)-(outerArea-innerArea))<.03,'Continuous coping covers only the perimeter strip');
-    const pale=root.getObjectByName('Science Theatre pale shallow roof'),dark=root.getObjectByName('Science Theatre dark recessed roof');
+    // The shell overhangs a recessed base all round, and the vent stands on the roof.
+    const size=n=>new THREE.Box3().setFromObject(root.getObjectByName('Science Theatre '+n)),shell=size('board-marked shell'),stone=size('recessed stone base'),vent=size('roof vent');
+    assert(shell.min.x<stone.min.x-1&&shell.max.x>stone.max.x+1&&shell.min.z<stone.min.z-1&&shell.max.z>stone.max.z+1&&stone.max.y<shell.max.y-2);
+    assert(vent.min.y>4&&vent.min.x>shell.min.x&&vent.max.z<shell.max.z);
+    const rim=theatreRim(model.points,lm.height);assert(rim({z:70})>rim({z:85})&&rim({z:102})>rim({z:85}),'The rim dips at the waist');
+    const pale=root.getObjectByName('Science Theatre roof'),dark=root.getObjectByName('Science Theatre dark roofing');
     assert(pale&&dark&&pale.material.normalMap&&dark.material.roughnessMap);
-    assert(pale.material.map!==dark.material.map);
-    const ys=arr=>arr.filter((_,i)=>i%3===1);
-    assert(Math.max(...ys(roof.pale))-Math.min(...ys(roof.pale))>.06,'Shallow crown not a flat painted rectangle');
-    assert(Math.min(...ys(roof.pale))>Math.max(...ys(roof.dark)),'Dark roof recessed relative to pale roof');
+    const roof=size('roof'),patch=size('dark roofing');assert(roof.max.y<shell.max.y+.6&&patch.min.x>roof.min.x&&patch.max.x<roof.max.x&&patch.min.z>roof.min.z,'Dark roofing lies on the roof');
   }
   console.log('OK:',id,meshes,'mesh batches,',instances,'instanced details, mapped footprint and picking metadata');
 }
