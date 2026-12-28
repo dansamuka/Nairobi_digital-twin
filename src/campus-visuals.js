@@ -1,6 +1,7 @@
 // Photo-referenced procedural surfaces and architectural massing, in metres.
 // No photograph is baked onto a building; no facade dimensions are surveyed.
 import * as THREE from 'three';
+import {createScienceFinishes} from './campus-science-materials.js';
 
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 function rng(seed){return ()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};}
@@ -43,7 +44,7 @@ export function createCampusMaterials(){
   };
   for(const [key,t] of Object.entries(maps))t.repeat.setScalar(key==='pavers'?.55:key==='roofMetal'||key==='roofBlue'?.42:key==='grass'||key==='surround'?.20:.35);
   const base=(key,extra={})=>new THREE.MeshStandardMaterial({map:maps[key],color:0xffffff,roughness:.92,...extra});
-  return {maps,base,building(lm){
+  return {maps,base,science:createScienceFinishes(),building(lm){
     return base(({tower:'ivory',academic:'ivory',library:'stone',heritage:'terracotta',hall:'stone',green:'grass'})[lm.kind]||'stone',
       {side:THREE.DoubleSide,roughness:lm.kind==='tower'?.69:.92});
   }};

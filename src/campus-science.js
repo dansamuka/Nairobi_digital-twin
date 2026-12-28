@@ -2,21 +2,24 @@
 // the audited OSM footprint. All facade dimensions and elevations are estimates.
 import * as THREE from 'three';
 import { roofFrame, addCampusRoof } from './campus-roofs.js';
+import {artworkGlyphs,makeReliefGlyphGeometry,reliefLinework} from './campus-hyslop-art.js';
 
 export const scienceProfiles={
   hyslop:{
-    architecture:'Hollow concrete sun-screen · blue steel bands · V-shaped supports · ornamental end wall',
-    confidence:'Photo-referenced main elevation and roofline; reverse elevation and relief simplified',
+    architecture:'Weathered hollow concrete sun-screen · recessed glazing · V-shaped piers · raised end-wall artwork',
+    artwork:'Grouped abstract glyph-like relief and irregular pale angular lines; interpretive, not a transcription',
+    artworkReference:'https://archidatum.com/gallery?id=3456&node=3446',
+    confidence:'Photo-referenced screen and end-wall art composition; motifs, reverse elevation and dimensions interpreted',
     visual:'https://ipmo.uonbi.ac.ke/node/259',
     detail:'https://archidatum.com/gallery?id=3455&node=3446',
     view:{offset:[23,19,68],y:7.6},
   },
   'science-theatre':{
-    architecture:'Low, rounded twin-lobed auditorium mass · two roof surfaces · curved concrete fascia',
+    architecture:'Rounded low auditorium mass · inset pale and dark roof surfaces · continuous raised coping',
     confidence:'Aerial-photo interpretation; wall openings, roof levels and precise materials estimated',
     visual:'https://humanresource.uonbi.ac.ke/',
     detail:'https://procurement.uonbi.ac.ke/sites/procurement.uonbi.ac.ke/files/2024-02/TENDER%20FOR%20CLEANING%20AND%20GROUNDS.pdf#page=80',
-    view:{offset:[48,53,50],y:3.2},
+    view:{offset:[25,38,28],y:5.2},
   }
 };
 
@@ -28,8 +31,16 @@ function extrude(points,height){
 // A tube has inner and outer walls and two annular end faces, not a solid
 // disk or a decal. One reusable mesh is instanced across the facade.
 export function concreteTubeGeometry(segments=16){
-  const profile=[[.42,-.5],[.5,-.5],[.5,.5],[.42,.5],[.42,-.5]].map(([r,y])=>new THREE.Vector2(r,y));
-  return new THREE.LatheGeometry(profile,segments).rotateX(Math.PI/2);
+  // Bevelled cast-concrete rims; a real open bore with a baked cavity
+  // tint supplies contact depth even with the campus-wide shadow atlas.
+  const profile=[[.41,-.44],[.43,-.5],[.5,-.46],[.5,.46],[.43,.5],[.41,.44],[.41,-.44]].map(([r,y])=>new THREE.Vector2(r,y));
+  const geo=new THREE.LatheGeometry(profile,segments).rotateX(Math.PI/2);
+  const p=geo.attributes.position,colors=[];
+  for(let i=0;i<p.count;i++){
+    const r=Math.hypot(p.getX(i),p.getY(i)),shade=r<.422?.52:r<.446?.91:.98;
+    colors.push(shade,shade*.985,shade*.96);
+  }
+  geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));return geo;
 }
 function makeBatch(group,geo,material,items,name){
   if(!items.length){geo.dispose();material.dispose();return;}
@@ -48,27 +59,29 @@ function mass(group,points,height,y,material,name){
   mesh.castShadow=true;mesh.receiveShadow=true;group.add(mesh);return mesh;
 }
 function palette(surfaces){
-  const concrete=surfaces.base('ivory',{color:0xdedbd1,roughness:.94});
+  const concrete=surfaces.science.material('concrete');
   return {
-    concrete, pale:surfaces.base('ivory',{color:0xf3f2ed,roughness:.89}),
-    aggregate:surfaces.base('stone',{color:0xbdb1a0,roughness:1}),
-    plinth:surfaces.base('stone',{color:0x8f7d71,roughness:.99}),
-    seam:new THREE.MeshStandardMaterial({color:0x777972,roughness:.95}),
-    blue:new THREE.MeshStandardMaterial({color:0x317b9b,roughness:.55,metalness:.19}),
-    glass:new THREE.MeshStandardMaterial({color:0x153b50,roughness:.23,metalness:.4,envMapIntensity:1.2}),
+    concrete, pale:surfaces.science.material('fascia'),
+    aggregate:surfaces.science.material('aggregate'),
+    plinth:surfaces.science.material('aggregate',{color:0x95816b}),
+    seam:new THREE.MeshStandardMaterial({color:0x75776e,roughness:.95}),
+    blue:new THREE.MeshStandardMaterial({color:0x286d8b,roughness:.63,metalness:.19}),
+    glass:new THREE.MeshStandardMaterial({color:0x274657,roughness:.24,metalness:.36,envMapIntensity:1.1}),
     groundglass:new THREE.MeshStandardMaterial({color:0x252e30,roughness:.38,metalness:.25}),
-    relief:surfaces.base('stone',{color:0xa5a096,roughness:.99}),
+    relief:surfaces.science.material('art'),
+    artStroke:surfaces.science.material('fascia',{color:0xd8d6d0}),
+    artLine:new THREE.MeshStandardMaterial({color:0xe2e2d5,roughness:.83}),
     // Instance colors tint real procedural concrete, rather than baking dots.
-    tubes:surfaces.base('ivory',{color:0xffffff,roughness:.94,side:THREE.DoubleSide}),
+    tubes:surfaces.science.material('tubes',{vertexColors:true,side:THREE.DoubleSide}),
     door:new THREE.MeshStandardMaterial({color:0x49443b,roughness:.86}),
   };
 }
 function buildHyslop(group,points,lm,surfaces){
   const frame=roofFrame(points);if(!frame)return;
   const {u0,u1,v0,v1,world,angle}=frame,U=u1-u0,V=v1-v0,h=lm.height;
-  const mats=palette(surfaces),items={},rings=[],motifs=[];
+  const mats=palette(surfaces),items={},rings=[],motifs=Array.from({length:8},()=>[]);
   const w=(u,y,v)=>{const p=world(u,v);return [p.x,y,p.z];};
-  function box(k,u,y,v,du,dy,dv,rotation=angle){if(du<=0||dy<=0||dv<=0)return;(items[k]??=[]).push({p:w(u,y,v),s:[du,dy,dv],angle:rotation});}
+  function box(k,u,y,v,du,dy,dv,rotation=angle,color){if(du<=0||dy<=0||dv<=0)return;(items[k]??=[]).push({p:w(u,y,v),s:[du,dy,dv],angle:rotation,color});}
   function beam(k,a,b,width,depth){
     const p=new THREE.Vector3(...w(...a)),q=new THREE.Vector3(...w(...b)),delta=q.clone().sub(p);
     (items[k]??=[]).push({p:p.add(q).multiplyScalar(.5).toArray(),s:[width,delta.length(),depth],q:new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0),delta.normalize())});
@@ -83,19 +96,26 @@ function buildHyslop(group,points,lm,surfaces){
     const edge=side<0?v0:v1;
     // The outermost ring front is aligned to the OSM perimeter. Deep openings
     // show the recessed glazing behind them and cast genuine shadows.
-    const face=edge-side*.26,back=edge-side*.64,basev=edge-side*.55;
+    const face=edge-side*.27,back=edge-side*.68,basev=edge-side*.55;
     const tier=(screenTop-screenBottom)/4,cols=Math.max(10,Math.round((U-1.0)/.86)),pitch=(U-1.0)/cols;
     const row=tier/4,diam=Math.min(pitch*.94,row*.94);
     for(let floor=0;floor<4;floor++){
       const lo=screenBottom+tier*floor;
-      box('glass',uc,lo+tier*.5,back,U-.80,tier-.18,.12);
+      // Recessed multi-pane glazing glimpsed through the concrete tube bores.
+      // Small material variation breaks the uniform blue slab appearance.
+      const bays=Math.ceil(cols/3),bw=(U-.80)/bays;
+      for(let bay=0;bay<bays;bay++){
+        const shade=.65+.28*((bay*29+floor*19+(side+1)*7)%13)/12;
+        box('glass',u0+.4+bw*(bay+.5),lo+tier*.5,back,bw-.065,tier-.18,.12,angle,new THREE.Color().setRGB(shade,shade*.98,shade*.93));
+        box('blue',u0+.4+bw*bay,lo+tier*.5,back+side*.07,.055,tier-.15,.10);
+      }
       box('blue',uc,lo+.055,face,U-.28,.15,.34);
       for(let c=0;c<cols;c++){
         const u=u0+.5+pitch*(c+.5);
         if(c%3===0)box('blue',u-pitch*.46,lo+tier*.5,back,.065,tier-.12,.08);
         for(let j=0;j<4;j++){
           const y=lo+row*(j+.5),shade=.83+.12*((c*79+j*43+floor*61+(side+1)*17)%19)/18;
-          rings.push({p:w(u,y,face),s:[diam,diam,.42],angle,color:new THREE.Color().setRGB(shade,shade*.99,shade*.96)});
+          rings.push({p:w(u,y,face),s:[diam,diam,.49],angle,color:new THREE.Color().setRGB(shade,shade*.99,shade*.96)});
         }
       }
     }
@@ -134,26 +154,27 @@ function buildHyslop(group,points,lm,surfaces){
     for(let j=0;j<9;j++)box('aggregate',u+end*.12,.37+j*.30,vc,.16,.15,V-.20);
     for(let v=v0+.26;v<v1-.1;v+=.53)box('seam',u+end*.08,(screenBottom+h)*.5,v,.035,h-screenBottom-.14,.030);
     if(ornament){
-      const pw=V*.36,pu=u+end*.20;
-      box('relief',pu,(screenBottom+h)*.5,vc,.29,h-screenBottom+.33,pw);
-      box('pale',pu+end*.15,(screenBottom+h)*.5,vc-pw/2,.11,h-screenBottom+.43,.13);
-      box('pale',pu+end*.15,(screenBottom+h)*.5,vc+pw/2,.11,h-screenBottom+.43,.13);
-      for(let r=0;r<18;r++)for(let c=0;c<9;c++){
-        if((r>5&&r<8)||(r>12&&r<15)||((r*3+c*7)%13===0))continue;
-        const v=vc-pw*.39+c*pw*.78/8,y=screenBottom+.55+r*(h-screenBottom-1.05)/17;
-        motifs.push({p:w(pu+end*.164,y,v),s:[.17,.24,.05],angle:angle+Math.PI/2,color:0x9c998e});
+      const pw=V*.42,pu=u+end*.22,artBottom=2.48,artTop=h+.48,ph=artTop-artBottom;
+      // Tall darker panel projects from the ribbed end, with narrow pale edge
+      // strips. All glyphs are actual relief strokes, not a flat decal.
+      box('relief',pu,(artBottom+artTop)*.5,vc,.36,ph,pw);
+      box('pale',pu+end*.20,(artBottom+artTop)*.5,vc-pw*.5,.14,ph+.16,.12);
+      box('pale',pu+end*.20,(artBottom+artTop)*.5,vc+pw*.5,.14,ph+.16,.12);
+      const artV=x=>vc+(end===1?1:-1)*(x-.5)*pw,artY=y=>artBottom+y*ph;
+      const artU=pu+end*.197;
+      for(const glyph of artworkGlyphs()){
+        motifs[glyph.kind].push({p:w(artU,artY(glyph.y),artV(glyph.x)),s:[glyph.w*pw,glyph.h*ph,.50],
+          angle:angle+end*Math.PI/2,color:new THREE.Color().setRGB(glyph.tint,glyph.tint*.99,glyph.tint*.93)});
       }
-      // Large pale angular linework suggested by the documented end wall.
-      for(let r=0;r<3;r++){
-        const y=screenBottom+1.8+r*(h-screenBottom-3.2)/3.2;
-        beam('pale',[pu+end*.19,y,vc-pw*.39],[pu+end*.19,y+2.1,vc+pw*.37],.075,.075);
-        beam('pale',[pu+end*.19,y+2.1,vc-pw*.39],[pu+end*.19,y,vc+pw*.37],.075,.075);
+      for(const path of reliefLinework)for(let i=1;i<path.length;i++){
+        const [x1,y1]=path[i-1],[x2,y2]=path[i];
+        beam('artLine',[pu+end*.25,artY(y1),artV(x1)],[pu+end*.25,artY(y2),artV(x2)],.085,.095);
       }
     }
   }
   for(const [name,list] of Object.entries(items))makeBatch(group,new THREE.BoxGeometry(1,1,1),mats[name].clone(),list,'Hyslop '+name);
   makeBatch(group,concreteTubeGeometry(16),mats.tubes.clone(),rings,'Hyslop hollow concrete tubes');
-  makeBatch(group,concreteTubeGeometry(8),mats.relief.clone(),motifs,'Hyslop ornamental relief');
+  for(let i=0;i<motifs.length;i++)makeBatch(group,makeReliefGlyphGeometry(i),mats.artStroke.clone(),motifs[i],'Hyslop ornamental relief '+i);
   Object.values(mats).forEach(m=>m.dispose());
 }
 function buildTheatre(group,points,lm,surfaces){
