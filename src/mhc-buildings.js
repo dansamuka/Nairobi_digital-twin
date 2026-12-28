@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { enhance, seededRandom } from './realism.js';
 import { polygons, points, rects, toLocal, toWorld, hallLayout } from './mhc-data.js';
 import { V, metreBox, faces, pitchedRoof, membraneHeight, Kit, glazing, turned, instanced, coloured, at } from './mhc-kit.js';
+import { stageSet, drapery, sideWall, visitorsTent } from './mhc-stage.js';
 import { grandStaircase, portico, corridor, seating } from './mhc-entrance.js';
 
 // ------------------------------------------------------------- textures
@@ -75,14 +76,17 @@ export function createMhcMaterials() {
     greenroof: () => flat(0x3f5f57, .6, .2, 'weather', .6), blueroof: () => flat(0x6f8fae, .5, .3, 'weather', .5), concrete: () => flat(0xb9b0a0, .92, 0, 'weather', .8), granite: () => mapped('granite', { roughness: .62 }, 'weather', .3), riser: () => flat(0x5e666a, .75, 0, 'weather', .3), nosing: () => flat(0xd9d8d2, .6, 0, 'plain'), polish: () => flat(0x15181a, .3, .1, 'plain'),
     steel: () => flat(0xc9cdd0, .24, .85, 'plain'), yellow: () => flat(0xe2a21c, .55, 0, 'plain'), soil: () => flat(0x3a2a1e, 1, 0, 'plain'), leaf: () => flat(0x4c8a34, .6, 0, 'plain', 0, { side: THREE.DoubleSide }),
     plaster: () => flat(0xf4f1ea, .8, 0, 'plain', 0, { emissive: 0xfff3e2, emissiveIntensity: .16 }), lamp: () => flat(0xffffff, .5, 0, 'plain', 0, { emissive: 0xfff0d8, emissiveIntensity: 2.4 }),
+    panel: () => flat(0xf6f5f0, .8, 0, 'plain', 0, { emissive: 0xfff8ec, emissiveIntensity: .42 }), grille: () => flat(0x1c1e21, .95, .1, 'plain'), blackcloth: () => flat(0x15161d, 1, 0, 'plain', 0, { side: THREE.DoubleSide, emissive: 0x20222c, emissiveIntensity: .35 }), swag: () => glow('drape', .55, { emissive: 0xb0541e, side: THREE.DoubleSide }),
+    cross: () => flat(0x8d7bff, .5, 0, 'plain', 0, { emissive: 0x7a5cff, emissiveIntensity: 1.5 }), drum: () => flat(0x7c1420, .3, .3, 'plain'), brass: () => flat(0xd8a93c, .25, .8, 'plain'), greypanel: () => flat(0xc2c8cc, .5, 0, 'plain', 0, { emissive: 0xffffff, emissiveIntensity: .06 }),
+    exit: () => flat(0x1f8f4e, .5, 0, 'plain', 0, { emissive: 0x1f8f4e, emissiveIntensity: .7 }), sheer: () => flat(0xffffff, .9, 0, 'plain', 0, { emissive: 0xffffff, emissiveIntensity: .22 }), tent: () => flat(0xf0e6d0, .9, 0, 'plain', 0, { side: THREE.DoubleSide, emissive: 0xfff0d8, emissiveIntensity: .12 }), redcloth: () => flat(0xc02436, .9, 0, 'plain'),
     gate: () => enhance(new THREE.MeshStandardMaterial({ color: 0xfafafa, roughness: .5, map: gateTexture(), alphaTest: .5, side: THREE.DoubleSide }), 'plain'),
     frame: () => flat(0xe9eaea, .38, .35, 'plain'), dark: () => flat(0x24282b, .6, .3, 'plain'), wood: () => flat(0x6b4128, .7, 0, 'plain'), solar: () => flat(0x0d1a33, .12, .55, 'plain'),
     glass: () => { const m = new THREE.MeshStandardMaterial({ color: 0x6f8488, roughness: .05, metalness: .55, transparent: true, opacity: .34, depthWrite: false }); return enhance(m, 'plain'); },
     glassdark: () => flat(0x3a4d54, .06, .5, 'plain', 0, { envMapIntensity: 1.6 }),
     membrane: () => flat(0xffffff, .55, 0, 'plain', 0, { side: THREE.DoubleSide, emissive: 0xfff6e6, emissiveIntensity: .16 }),
     ceiling: () => flat(0xfdf8ee, .9, 0, 'plain', 0, { side: THREE.DoubleSide, emissive: 0xfff6ea, emissiveIntensity: .95 }),
-    floor: () => mapped('floor', { roughness: .32, emissive: 0xcbb894, emissiveIntensity: .20 }, 'plain'), drape: () => glow('drape', .10, { emissive: 0xb06a30 }),
-    carpet: () => flat(0xb3121f, .95, 0, 'plain', 0, { emissive: 0x9c0f1c, emissiveIntensity: .30 }), black: () => flat(0x0e0f12, .85, 0, 'plain'),
+    floor: () => mapped('floor', { roughness: .32, emissive: 0xcbb894, emissiveIntensity: .20 }, 'plain'), drape: () => glow('drape', .30, { emissive: 0xb06a30 }),
+    carpet: () => flat(0xb3121f, .95, 0, 'plain', 0, { emissive: 0xb0121f, emissiveIntensity: .55 }), black: () => flat(0x0e0f12, .85, 0, 'plain'),
     water: () => { const t = texture(256, (u, v) => { let h = 0; for (const [a, b, p] of [[3, 2, 0], [-2, 5, 1.3], [5, -3, 2.1], [7, 4, .7], [-6, 7, 4.1]]) h += Math.sin((a * u + b * v) * 6.2832 + p + 1.4 * Math.sin((b * u - a * v) * 6.2832)); const c = Math.max(0, 1 - Math.abs(h) * .8) ** 3; return [50 + 120 * c, 178 + 60 * c, 206 + 44 * c, .5 + h * .1]; });
       t.forEach(x => x.repeat.set(.32, .32)); return enhance(new THREE.MeshStandardMaterial({ map: t[0], bumpMap: t[1], bumpScale: .6, roughness: .06, metalness: .05 }), 'plain'); }
   };
@@ -141,23 +145,14 @@ function auditorium(kit, group) {
   // with a full-width glazed partition in front of a side room, as photographed.
   glazing(kit, east, -D / 2, D / 2, 0, fl, eave - .1, 1.5, 2.4);
   glazing(kit, west, -D / 2, D / 2, 0, fl, eave - .1, 1.5, 2.4);
-  const room = turned(r, -L / 2 + partition, 0, 1); kit.box('white', room, 0, fl + .45, 0, D - .6, .9, .1); glazing(kit, room, -D / 2 + .3, D / 2 - .3, 0, fl + .9, 3.5, 1.9, 9); kit.box('white', room, 0, (3.5 + eave) / 2, 0, D - .6, eave - 3.5, .1);
-  kit.box('white', room, D / 2 - 1.6, fl + 1.1, .02, 1.1, 2.2, .14);
+  sideWall(kit, group, r);
   kit.box('floor', r, 0, fl - .05, 0, L, .1, D);
   // The stage stands against the north long wall, straight ahead of the main
   // entrance, with the pool terrace behind that wall. Frame q has its origin on
   // the entrance axis, +X towards the stage and +Z along the hall to the east.
   const axis = toLocal(r, rects.portico).x, o = toWorld(r, axis, 0), q = { ...o, ex: r.ez, ez: -r.ex, angle: Math.atan2(r.ex, r.ez) };
-  const sx = D / 2 - 4.6, up = fl - .18;
-  kit.box('black', q, sx, up + .62, 0, 8, .92, 17); kit.box('carpet', q, sx, up + 1.095, 0, 8, .03, 17);
-  kit.box('black', q, D / 2 - .55, 2.7, 0, .12, 3.9, 19);
-  const screen = new THREE.MeshBasicMaterial({ color: 0xffffff, map: screenTexture(), toneMapped: true }); if (!screen.map) screen.color.set(0x1c56b8);
-  for (const [z, w, h] of [[0, 5.2, 2.92], [-6.2, 2.9, 1.63], [6.2, 2.9, 1.63]]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), screen), p = toWorld(q, D / 2 - .66, z); m.position.set(p.x, 3.15, p.z); m.rotation.y = q.angle - Math.PI / 2; group.add(m); }
-  for (const x of [sx - 3.4]) { for (const y of [4.75, 5.1]) for (const d of [-.17, .17]) kit.box('frame', q, x + d, y, 0, .05, .05, 17); for (let z = -8.3; z < 8.4; z += .55) { const g = metreBox(.03, .62, .03); g.rotateX(.95 * (Math.round(z / .55) % 2 ? 1 : -1)); kit.add('frame', g, q, x, 4.92, z); } for (const z of [-8.4, 8.4]) kit.box('frame', q, x, 2.6, z, .3, 5.1, .3); for (let z = -7; z <= 7; z += 2) kit.box('black', q, x, 4.5, z, .28, .36, .28); }
-  for (const z of [-5.4, -2.2, 2.2, 5.4]) { const g = metreBox(.7, .42, 1.05); g.rotateZ(.5); kit.add('black', g, q, sx - 3.4, up + 1.32, z); }
-  for (const z of [-9.8, 9.8]) for (let k = 0; k < 4; k++) kit.box('black', q, sx - 3.2, up + 2.7 + k * .42, z, .7, .38, 1.1);
-  kit.box('dark', q, sx - 2.4, up + 1.65, 1.2, .5, 1.1, .7);
-  seating(group, q, r, sx - 4); portico(kit, group); corridor(kit, group, axis); grandStaircase(kit);
+  stageSet(kit, group, q, r, screenTexture()); drapery(kit, q, r);
+  seating(group, q, r, D / 2 - 8.6); portico(kit, group); corridor(kit, group, axis); grandStaircase(kit); visitorsTent(kit, group);
   // East side range towards the courtyard.
   const e = rects.eastStrip; kit.box('brownroof', e, 0, 3.6, 0, e.L + .3, .14, e.D + .2); for (const s of [-1, 0, 1]) kit.box('stone', e, e.L / 2 - .2, 1.8, s * (e.D / 2 - .3), .4, 3.6, .5); kit.box('white', e, e.L / 2 + .12, 3.55, 0, .06, .3, e.D);
 }

@@ -12,6 +12,7 @@ import { addCampusLife, addTurf, insidePolygon, distanceToRoute } from './campus
 import { createTrafficLayer } from './campus-traffic.js';
 import { polygonAreaXZ, centroidXZ } from './geo.js';
 import { buildCompound, createMhcMaterials, addPalms, palmMaterial } from './mhc-buildings.js';
+import { createService } from './mhc-people.js';
 import { TERRACE, height, walkHeight, drape } from './mhc-terrain.js';
 import { osmSnapshot, siteLayout, polygons, lines, points, rects, rectCorners, toWorld, toLocal, landmarks, presets, unproject, replacedWays, MALL_WAY, contextHeight, roadSpec, drivenRoads, near, wayPoints, isRing } from './mhc-data.js';
 
@@ -147,11 +148,13 @@ export function createMhc(host) {
 
   // ------------------------------------------------- vehicles and people
   const p = rects.portico, walk = (r, list) => ({ route: list.map(([x, z]) => toWorld(r, x, z)), width: 2 });
-  const strolls = [walk(p, [[-4.4, 2.2], [4.4, 2.2]]), walk(p, [[-2.6, 5], [-2.6, 20]]), walk(p, [[2.8, 20], [2.8, 5]]), walk(rects.auditorium, [[27, 13], [30, 2], [33, -8]]), walk(rects.auditorium, [[28, 8], [34, 6], [40, 0]]), { route: [polygons.deck[0], polygons.deck[14] || polygons.deck[5], polygons.deck[12]], width: 2 }, { route: [polygons.court[0], polygons.court[8], polygons.court[4]], width: 2 }];
+  const strolls = [walk(rects.auditorium, [[27, 13], [30, 2], [33, -8]]), walk(rects.auditorium, [[28, 8], [34, 6], [40, 0]]), { route: [polygons.deck[0], polygons.deck[14] || polygons.deck[5], polygons.deck[12]], width: 2 }, { route: [polygons.court[0], polygons.court[8], polygons.court[4]], width: 2 }];
   addCampusLife(life, { roads: lanes.filter(r => r.route.some(near)), service, paths: [...strolls, ...paths], parking: [polygons.carPark, polygons.motorYard, polygons.motorYard2, polygons.mallLot, ...mapped.filter(e => isRing(e) && e.tags.amenity === 'parking').map(e => wayPoints(e).slice(0, -1))], obstacles: [...obstacles, polygons.canopy] });
+  // The service itself: congregation, worship team, band, ushers, comings and goings.
+  const congregation = createService({ few: !!globalThis.matchMedia?.('(pointer: coarse)').matches }); traffic.addActors(congregation);
   traffic.setRoads(drivenRoads(), 60, { y: .157 });
   const yard = (r, x, z, n) => ({ ...toWorld(r, x, z), n }), solid = q => obstacles.some(o => insidePolygon(q, o)), garden = centroidXZ(polygons.gardenMain), driven = drivenRoads();
-  traffic.setPeople([...strolls, ...paths], 90, { y: .17, level: walkHeight, gatherings: [yard(p, -2.4, 22, 4), yard(p, 3, 23.5, 3), yard(p, -3.4, 2.6, 2), yard(rects.auditorium, 31, 7, 3), { x: garden.x - 3, z: garden.z + 2, n: 4 }, { x: garden.x + 5, z: garden.z - 3, n: 3 }], blocked: solid, onRoad: q => driven.some(r => distanceToRoute(q, r.route) < r.width / 2) });
+  traffic.setPeople([...strolls, ...paths], 90, { y: .17, level: walkHeight, gatherings: [yard(rects.auditorium, 31, 7, 3), yard(rects.auditorium, 35, 1, 4), yard(rects.auditorium, 30, -3, 3), { x: garden.x - 3, z: garden.z + 2, n: 4 }, { x: garden.x + 5, z: garden.z - 3, n: 3 }], blocked: solid, onRoad: q => driven.some(r => distanceToRoute(q, r.route) < r.width / 2) });
   drape(ground); drape(roads); drape(foliage); drape(life, walkHeight);
   enhanceTree(scene);
 
@@ -165,7 +168,7 @@ export function createMhc(host) {
   }
   const bypassMid = wayPoints(mapped.find(e => e.id === 231503034)).filter(near); label('Northern Bypass', bypassMid.at(-4)?.x ?? 0, 2, bypassMid.at(-4)?.z ?? 60);
   function label(name, x, y, z, click, id = '') { const el = document.createElement(click ? 'button' : 'span'); el.className = 'campus-label' + (click ? '' : ' road-label'); el.textContent = name; if (click) el.onclick = click; labelPane.append(el); labels.push({ el, x, y, z, id }); }
-  $('.campus-confidence').textContent = `${buildingCount} surrounding building outlines and ${roadCount} roads and paths come from OpenStreetMap. The compound (${Object.keys(siteLayout.rects).length} structures, pool, canopy, lawns and hedges) was digitised by eye from an overhead view, to about 1–2 m. Heights are estimated; the chapel terrace is raised 3.2 m to suit the 22 entrance steps and the wider ground is simplified. Staircase, façade, courtyard and stage finishes follow photos; other finishes, the number of chairs, vehicles and people are illustrative.`;
+  $('.campus-confidence').textContent = `${buildingCount} surrounding building outlines and ${roadCount} roads and paths come from OpenStreetMap. The compound (${Object.keys(siteLayout.rects).length} structures, pool, canopy, lawns and hedges) was digitised by eye from an overhead view, to about 1–2 m. Heights are estimated; the chapel terrace is raised 3.2 m to suit the 22 entrance steps and the wider ground is simplified. Staircase, façade, courtyard and stage finishes follow photos; other finishes, seat numbers and vehicles are illustrative. The people are generic figures: about ${Math.round(congregation.counts.congregation / 10) * 10} worshippers, a worship team, band, ushers and passers-by, not a record of any service.`;
 
   // ------------------------------------------------------- interaction
   function placeLabels() {
@@ -173,7 +176,7 @@ export function createMhc(host) {
     layoutLabels(labels, { camera, viewport, shell: host.firstElementChild, visible: labelVisible && !insideHall() && !host.classList.contains('clean-view') });
   }
   function insideHall() { return camera.position.y < TERRACE + 8 && insidePolygon(camera.position, rectCorners(rects.auditorium, 3.2)); }
-  function draw() { pending = false; if (!active) return; const low = walkHeight(camera.position.x, camera.position.z) + .7; if (camera.position.y < low) { camera.position.y = low; camera.lookAt(controls.target); } view.draw(); }
+  function draw() { pending = false; if (!active) return; const low = walkHeight(camera.position.x, camera.position.z) + .7; if (camera.position.y < low) { camera.position.y = low; camera.lookAt(controls.target); } congregation.watch(camera); view.draw(); }
   function requestDraw() { if (active && !pending) { pending = true; requestAnimationFrame(draw); } }
   function resize() { if (!active) return; const w = Math.max(1, viewport.clientWidth), h = Math.max(1, viewport.clientHeight); camera.aspect = w / h; camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(24.5)) * Math.max(1, 1.45 / camera.aspect))); camera.updateProjectionMatrix(); renderer.setSize(w, h, false); view.setSize(w, h); requestDraw(); }
   window.addEventListener('resize', resize); controls.addEventListener('change', requestDraw);
@@ -212,7 +215,7 @@ export function createMhc(host) {
       ['Golden Hour', [-.90, .30, .26], 0xffb272, 4.4, [.74, .79, .96], 1.7, { turbidity: 5.5, rayleigh: 2.1, mie: .005 }, .92, 1.35]][i];
     const direction = new THREE.Vector3(...dir).normalize(), horizon = skyKit.update(direction, air); scene.environmentIntensity = .42; if (horizon) scene.fog.color.copy(horizon);
     ambient.color.setRGB(...sky); ambient.groundColor.set(0x8c7a5c); ambient.intensity = fill; view.setDaylight({ direction, color: new THREE.Color(color), intensity, sky: new THREE.Color(...sky), skyIntensity });
-    traffic.setLighting(scene, ambient, { direction, color, intensity }); renderer.toneMappingExposure = exposure; $('.campus-time').textContent = name; view.invalidate(); requestDraw();
+    congregation.setLighting({ direction, color, intensity, sky, fill }); traffic.setLighting(scene, ambient, { direction, color, intensity }); renderer.toneMappingExposure = exposure; $('.campus-time').textContent = name; view.invalidate(); requestDraw();
   }
   traffic.bindToggle($('.campus-traffic'));
   $('.campus-light').oninput = e => lighting(Number(e.target.value));

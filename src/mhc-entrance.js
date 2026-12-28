@@ -8,12 +8,12 @@ import { riserAt, levelAt } from './mhc-terrain.js';
 
 const { floor: FL, stairs, corridor: hallway } = hallLayout;
 const UP = V(0, 1, 0);
-function rod(a, b, radius, sides = 6) {
+export function rod(a, b, radius, sides = 6) {
   const d = b.clone().sub(a), g = new THREE.CylinderGeometry(radius, radius, d.length(), sides, 1, true);
   return g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(UP, d.normalize())).translate((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2);
 }
 /** Arching strap leaves in a pot. */
-function plant(kit, r, x, z, y, { pot = 'yellow', size = 1, seed = 1 } = {}) {
+export function plant(kit, r, x, z, y, { pot = 'yellow', size = 1, seed = 1 } = {}) {
   const random = seededRandom(seed), h = .52 * size; kit.add(pot, new THREE.CylinderGeometry(.25 * size, .18 * size, h, 18), r, x, y + h / 2, z); kit.add('soil', new THREE.CylinderGeometry(.22 * size, .22 * size, .02, 14), r, x, y + h + .003, z);
   for (let i = 0; i < 26; i++) {
     const a = i * 2.4 + random() * .5, reach = (.25 + random() * .5) * size, top = (.45 + random() * .7) * size, w = .045 * size, c = Math.cos(a), s = Math.sin(a), pt = (t, k) => V(x + c * reach * t * t - s * k * w * (1 - t * .85), y + h + top * (t * 1.55 - t * t * .75), z + s * reach * t * t + c * k * w * (1 - t * .85)), list = [];
@@ -47,7 +47,7 @@ export function grandStaircase(kit) {
   }
 }
 
-function words(w, h, paint) {
+export function words(w, h, paint) {
   if (typeof document === 'undefined') return null; const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.textAlign = 'center'; g.textBaseline = 'middle'; paint(g);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }
@@ -107,24 +107,28 @@ export function corridor(kit, group, axis) {
 // ---------------------------------------------------------------- seating
 /** Rounded pad: an outline in the plane, thickness t, softened edges. */
 function pad(outline, t, soft, rings = 1) { const g = new THREE.ExtrudeGeometry(new THREE.Shape(outline.map(([x, y]) => new THREE.Vector2(x, y))), { depth: t - soft * 2, bevelEnabled: true, bevelThickness: soft, bevelSize: soft, bevelOffset: -soft, bevelSegments: rings, curveSegments: 1 }); return g.translate(0, 0, soft - t / 2); }
-function chairGeometry() {
+export function chairGeometry() {
   // Stacking banquet chair, facing local -X: deep seat cushion, padded back with
   // rounded shoulders, and a gold tube frame.
   const seat = pad([[-.19, -.21], [.17, -.20], [.20, -.17], [.20, .17], [.17, .20], [-.19, .21], [-.225, .17], [-.225, -.17]], .085, .026, 2).rotateX(-Math.PI / 2).translate(-.01, .465, 0);
-  const back = pad([[-.195, 0], [.195, 0], [.205, .30], [.175, .385], [.10, .425], [-.10, .425], [-.175, .385], [-.205, .30]], .062, .02).rotateY(Math.PI / 2).rotateZ(-.16).translate(.205, .535, 0);
-  const piping = pad([[-.155, .05], [.155, .05], [.16, .28], [.13, .345], [.08, .37], [-.08, .37], [-.13, .345], [-.16, .28]], .012, .004).rotateY(Math.PI / 2).rotateZ(-.16).translate(.170, .535, 0);
-  const cloth = coloured([[seat, 0xb3131f], [back, 0xa8111c], [piping, 0xc01a27]]);
-  const tube = [], add = (a, b, r = .0125, n = 5) => tube.push([rod(V(...a), V(...b), r, n), 0xd9a441]);
+  // The back is a crown shape, flat on top with sloping shoulders, and the gold
+  // tube follows its whole edge, as in the photographs of the sanctuary.
+  const lean = -.16, crown = [[-.185, 0], [.185, 0], [.215, .33], [.12, .455], [-.12, .455], [-.215, .33]];
+  const back = pad(crown, .055, .018).rotateY(Math.PI / 2).rotateZ(lean).translate(.205, .515, 0);
+  const cloth = coloured([[seat, 0xffffff], [back, 0xe8e8e8]]);
+  const tube = [], add = (a, b, r = .0125, n = 5) => tube.push([rod(V(...a), V(...b), r, n), 0xd9a441]), edge = ([z, y]) => [.205 - Math.sin(lean) * y + .004, .515 + Math.cos(lean) * y, -z];
+  for (let i = 1; i < crown.length; i++) add(edge(crown[i]), edge(crown[(i + 1) % crown.length]), .016, 5);
   for (const s of [-1, 1]) {
-    add([-.235, 0, s * .205], [-.19, .43, s * .185]); add([.275, 0, s * .205], [.19, .43, s * .19]); add([.19, .43, s * .19], [.285, .98, s * .196]); add([-.19, .425, s * .188], [.19, .425, s * .192], .011, 4); add([-.215, .16, s * .197], [.245, .16, s * .198], .008, 4);
+    add([-.235, 0, s * .205], [-.19, .43, s * .185]); add([.275, 0, s * .205], [.19, .43, s * .19]); add([.19, .43, s * .19], [.21, .53, s * .187], .014);
+    add([-.19, .425, s * .188], [.19, .425, s * .192], .011, 4); add([-.215, .16, s * .197], [.245, .16, s * .198], .008, 4);
   }
-  add([.243, .16, -.198], [.243, .16, .198], .008, 4); add([-.19, .42, -.185], [-.19, .42, .185], .011, 4); add([.285, .98, -.196], [.285, .98, .196], .0125, 5);
+  add([.243, .16, -.198], [.243, .16, .198], .008, 4); add([-.19, .42, -.185], [-.19, .42, .185], .011, 4);
   return { cloth, frame: coloured(tube) };
 }
 /** Seat positions in the entrance-axis frame q: +X to the stage, +Z along the hall. */
 export function seatPlan(q, r, stageFront) {
   const seats = [], axis = toLocal(r, q).x, west = -r.L / 2 + hallLayout.partition + 1.3 - axis, east = r.L / 2 - 1.3 - axis, back = -r.D / 2 + 3.1, pitch = .54;
-  const place = (x, z, fx, fz, turn) => { const wx = q.ex * fx - q.ez * fz, wz = q.ez * fx + q.ex * fz; seats.push({ ...toWorld(q, x, z), y: FL, angle: Math.atan2(wz, -wx), turn }); };
+  const place = (x, z, fx, fz, turn) => { const wx = q.ex * fx - q.ez * fz, wz = q.ez * fx + q.ex * fz; seats.push({ ...toWorld(q, x, z), y: FL, angle: Math.atan2(wz, -wx), turn, front: turn === 0 && x > stageFront - 4 }); };
   // Centre: straight on, with an aisle on the line of both entrances.
   for (let x = stageFront - 2.5; x > back; x -= .95) for (const s of [-1, 1]) for (let i = 0; i < 15; i++) place(x, s * (1.15 + i * pitch), 1, 0, 0);
   for (const s of [-1, 1]) {
@@ -137,8 +141,13 @@ export function seatPlan(q, r, stageFront) {
   }
   return seats;
 }
+export const chairMaterials = () => ({
+  fabric: enhance(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .86, emissive: 0x2c0608, emissiveIntensity: .5 }), 'plain'),
+  gold: enhance(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .28, metalness: .7, emissive: 0x3a2606, emissiveIntensity: .5 }), 'plain')
+});
 export function seating(group, q, r, stageFront) {
   const { cloth, frame } = chairGeometry(), seats = seatPlan(q, r, stageFront);
-  const fabric = enhance(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .86, emissive: 0x6a0a10, emissiveIntensity: .5 }), 'plain'), gold = enhance(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .28, metalness: .7, emissive: 0x3a2606, emissiveIntensity: .5 }), 'plain');
-  instanced(group, cloth, fabric, seats, 'auditorium chairs').userData.turns = seats.map(s => s.turn); instanced(group, frame, gold, seats, 'auditorium chair frames');
+  const { fabric, gold } = chairMaterials(), red = new THREE.Color(0xb3131f), navy = new THREE.Color(0x1a1f33);
+  const pads = instanced(group, cloth, fabric, seats, 'auditorium chairs'); pads.userData.turns = seats.map(s => s.turn); seats.forEach((s, i) => pads.setColorAt(i, s.front ? navy : red)); // the first rows are dark in the photographs
+  instanced(group, frame, gold, seats, 'auditorium chair frames');
 }
