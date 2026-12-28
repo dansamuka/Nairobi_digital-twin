@@ -31,6 +31,8 @@ python -m http.server 8000
 
 Open `http://localhost:8000`.
 
+This mode loads Three.js and proj4 from jsDelivr, so it needs an internet connection. The published site does not: GitHub Pages serves the bundled build (`npm run build`), and `scripts/validate-build.mjs` fails the build if it depends on an outside library host. Only the optional live CBD map data (Overpass) comes from elsewhere.
+
 ### Vite
 
 ```bash
