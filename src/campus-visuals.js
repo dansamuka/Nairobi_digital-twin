@@ -15,6 +15,9 @@ function surface(base,variation,seed,kind='grain'){
   for(let y=0;y<size;y++)for(let x=0;x<size;x++){
     const i=(y*size+x)*4;
     let n=(random()-.5)*variation*.65 + noise(x,y)*variation*.48;
+    if(kind==='metal'){
+      if(x%16===0)n-=25;else if(x%16===1)n+=14;
+    }
     if(kind==='pavers'){
       const xx=(x+(Math.floor(y/16)%2)*16)%32;
       if(y%16<2||xx<2)n-=33;
@@ -32,11 +35,13 @@ export function createCampusMaterials(){
   const maps={
     ivory:surface([205,200,186],14,12),stone:surface([177,161,141],30,39),
     terracotta:surface([174,126,103],24,15),roof:surface([128,127,119],30,21),
+    roofMetal:surface([163,160,146],19,37,'metal'),roofBlue:surface([124,160,170],15,63,'metal'),
+    wetstone:surface([105,96,79],30,29),sculpture:surface([119,79,58],33,57),
     grass:surface([64,97,38],32,7),asphalt:surface([55,56,54],17,9),
     pavers:surface([175,155,130],20,31,'pavers'),
     surround:surface([112,119,88],16,44),
   };
-  for(const [key,t] of Object.entries(maps))t.repeat.setScalar(key==='pavers'?.55:key==='grass'||key==='surround'?.20:.35);
+  for(const [key,t] of Object.entries(maps))t.repeat.setScalar(key==='pavers'?.55:key==='roofMetal'||key==='roofBlue'?.42:key==='grass'||key==='surround'?.20:.35);
   const base=(key,extra={})=>new THREE.MeshStandardMaterial({map:maps[key],color:0xffffff,roughness:.92,...extra});
   return {maps,base,building(lm){
     return base(({tower:'ivory',academic:'ivory',library:'stone',heritage:'terracotta',hall:'stone',green:'grass'})[lm.kind]||'stone',
@@ -118,45 +123,24 @@ export function decorateBuilding(group,pts,lm,materials){
         const y=1.1+floorH*(f+.5);
         for(let j=0;j<bays;j++){
           const x=bw*(j+.5),ground=f===0;
-          const ww=bw*(lib&&!ground?.76:hall?.51:admin?.62:.82);
-          const wh=floorH*(lib&&!ground?.26:hall?.46:admin?.83:.69);
+          const ww=bw*(lib&&!ground?.76:hall?.51:admin?.78:.82);
+          const wh=floorH*(lib&&!ground?.26:hall?.46:admin?.91:.69);
           if(hall&&ground&&j!==Math.floor(bays/2)&&j%2===0)continue;
           panel(ground?'darkglass':'glass',x,y,ww,wh,.16,.11);
           if(!lib||ground){
             panel(lib?'red':'trim',x,y,.07,wh,.08,.22);
             panel(lib?'red':'trim',x,y-wh*.49,ww,.09,.08,.21);
           }
-          if(education||admin||gandhi)panel(admin?'stone':gandhi?'tile':'concrete',bw*j,y,bw*(admin?.28:.15),floorH,.52,.26);
+          if(education||admin||gandhi)panel(admin?'stone':gandhi?'tile':'concrete',bw*j,y,bw*(admin?.24:.15),floorH,admin?.85:.52,admin?.42:.26);
         }
         if(!admin)panel(gandhi?'tile':'concrete',len/2,1.1+floorH*f,len,.22,.36,.15);
       }
-      panel('concrete',len/2,h-.3,len,.55,.38,.10);
+      if(!admin)panel('concrete',len/2,h-.3,len,.35,.38,.10);
       if(long&&(lib||gandhi||hall||education)){
         const width=Math.min(len*.6,14);
         panel('concrete',len/2,3.6,width,.38,2.3,1.1);
         for(const x of [len/2-width*.40,len/2+width*.40])panel('concrete',x,1.8,.45,3.6,.45,1.65);
       }
-    }
-  }
-  // Low roof equipment and crown are inset and represent visual articulation only.
-  const cx=pts.reduce((n,p)=>n+p.x,0)/pts.length,cz=pts.reduce((n,p)=>n+p.z,0)/pts.length;
-  // Only add inset roof features to convex footprints, avoiding protrusions
-  // into holes or concave courtyards. Orientation follows the longest edge.
-  const e=edges.find(x=>x.len===longest);
-  if(e){
-    const ux=e.dx/e.len,uz=e.dz/e.len,angle=-Math.atan2(uz,ux);
-    const distances=pts.map(p=>(p.x-cx)*uz-(p.z-cz)*ux),depth=Math.max(...distances)-Math.min(...distances);
-    const inset=Math.min(...edges.map(({a,dx,dz,len})=>sign*(dx*(cz-a.z)-dz*(cx-a.x))/len));
-    if(inset>3){
-      const width=Math.min(inset*.9,longest*.35),d=Math.min(inset*.8,depth*.35);
-      if(lm.id==='towers'){
-        add('concrete',[cx,h+.9,cz],[width,1.8,d],angle);
-        add('concrete',[cx,h+2,cz],[width*1.32,.45,d*1.45],angle);
-        add('darkglass',[cx,h+.9,cz],[width*.83,1.3,d*1.02],angle);
-      }else if(lm.id==='admin'){
-        // Sawtooth-inspired modernist roof forms, not a measured roof survey.
-        for(let j=-1;j<=1;j++)add('roof',[cx+ux*j*width*.33,h+.36,cz+uz*j*width*.33],[width*.30,.72,d],angle);
-      }else add('roof',[cx,h+.35,cz],[width,.7,d],angle);
     }
   }
   for(const [k,items] of batches)batch(group,new THREE.BoxGeometry(1,1,1),new THREE.MeshStandardMaterial({...specs[k],...(['concrete','stone','tile','roof'].includes(k)?{map:materials.maps[({concrete:'ivory',stone:'stone',tile:'terracotta',roof:'roof'})[k]],color:0xffffff}: {})}),items);
@@ -175,14 +159,15 @@ export function addTrees(group,points){
   }
   batch(group,new THREE.CylinderGeometry(.48,1,1,7),new THREE.MeshStandardMaterial({color:0xffffff,roughness:1}),trunks);
   batch(group,new THREE.CylinderGeometry(.55,1,1,6),new THREE.MeshStandardMaterial({color:0xffffff,roughness:1}),branches);
-  const canopy=new THREE.IcosahedronGeometry(1,2),pos=canopy.attributes.position;
+  const canopy=new THREE.IcosahedronGeometry(1,3),pos=canopy.attributes.position,normals=canopy.attributes.normal;
   for(let i=0;i<pos.count;i++){
     const x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i);
     const rough=1+.095*Math.sin(21*x+13*z)*Math.cos(19*y-17*z);
     pos.setXYZ(i,x*rough,y*rough,z*rough);
+    // Keep smooth canopy shading but perturb normals for fine organic texture.
+    const n=new THREE.Vector3(x+.09*Math.sin(35*y),y+.09*Math.cos(31*z),z+.09*Math.sin(29*x)).normalize();normals.setXYZ(i,n.x,n.y,n.z);
   }
-  canopy.computeVertexNormals();
-  batch(group,canopy,new THREE.MeshStandardMaterial({color:0xffffff,roughness:1,flatShading:true}),crowns);
+  batch(group,canopy,new THREE.MeshStandardMaterial({color:0xffffff,roughness:1}),crowns);
 }
 export function addRoadMarkings(group,points,width){
   const items=[];

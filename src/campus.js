@@ -4,6 +4,8 @@ import { createProjection, polygonAreaXZ } from './geo.js';
 import { campusOrigin, landmarks, corridors, campusBbox, presets } from './campus-data.js';
 
 import { createCampusMaterials, createDaylight, decorateBuilding, addTrees, addRoadMarkings, addCourtPlanting } from './campus-visuals.js';
+import { addCampusRoof, roofProfiles } from './campus-roofs.js';
+import { addFountain, fountainReference } from './campus-fountain.js';
 const project=createProjection(campusOrigin);
 const point=(lon,lat)=>project.project(lon,lat);
 const coords=el=>(el?.geometry||[]).map(p=>point(p.lon,p.lat));
@@ -18,6 +20,7 @@ function closedPolygon(el){
 function rect(center,size){
   const [w,d]=size;return [[-w/2,-d/2],[w/2,-d/2],[w/2,d/2],[-w/2,d/2]].map(([x,z])=>({x:center.x+x,z:center.z+z}));
 }
+function oval(center,size){return Array.from({length:48},(_,i)=>({x:center.x+size[0]*.5*Math.cos(i*Math.PI/24),z:center.z+size[1]*.5*Math.sin(i*Math.PI/24)}));}
 function ribbon(points,width,mat,y=.14){
   const group=new THREE.Group();
   for(let i=1;i<points.length;i++){
@@ -38,7 +41,7 @@ function clearGroup(group){
 }
 async function loadOSM(){
   const b=campusBbox.join(',');
-  const q=`[out:json][timeout:12];(way["building"](${b});way["highway"](${b});way["name"](${b});way["landuse"="grass"](${b});node["natural"="tree"](${b}););out tags geom;`;
+  const q=`[out:json][timeout:12];(way["building"](${b});way["highway"](${b});way["name"](${b});way["landuse"="grass"](${b});node["natural"="tree"](${b});nwr["amenity"="fountain"](${b}););out tags geom;`;
   for(const url of ['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter']){
     const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),9000);
     try{
@@ -119,15 +122,15 @@ export function createCampus(host){
   function inspect(id){
     selected=id;paintHighlights();
     if(!id||!entries.has(id)){inspector.classList.add('hidden');return;}
-    const e=entries.get(id),lm=e.lm;
+    const e=entries.get(id),lm=e.lm,roof=roofProfiles[id];
     inspector.querySelector('h2').textContent=lm.name;
     const grid=inspector.querySelector('.inspector-grid');grid.replaceChildren();
-    for(const [k,v] of [['Primary use',lm.fn],['Era / context',lm.era],['Location',e.sourced?'OSM mapped polygon':lm.approx?'Map-inferred · approximate':'Mapped reference point'],['Footprint',e.sourced?'OSM way '+e.way:'Illustrative massing'],['Height',lm.height?lm.id==='towers'?'66 m · OSM reference':'Stylized · not measured':'Landscape']]){
+    for(const [k,v] of [['Primary use',lm.fn],['Era / context',lm.era],['Location',e.sourced?'OSM mapped polygon':e.locationMapped?'OSM named fountain point':lm.approx?'Map-inferred · approximate':'Mapped reference point'],['Footprint',e.sourced?'OSM way '+e.way:'Illustrative massing'],['Height',lm.height?lm.id==='towers'?'66 m · OSM reference':'Stylized · not measured':lm.kind==='fountain'?'Sculpture · unmeasured':'Landscape'],...(roof?[['Roof form',roof.label],['Roof confidence',roof.confidence]]:lm.kind==='fountain'?[['Replica fidelity',fountainReference.confidence]]:[])]){
       const a=document.createElement('span'),b=document.createElement('strong');a.textContent=k;b.textContent=v;grid.append(a,b);
     }
     inspector.querySelector('p').textContent=lm.notes;
     const links=inspector.querySelector('.campus-links');links.replaceChildren();
-    for(const [label,url] of [['Landmark reference',lm.source],['Location reference',lm.locationSource],...(e.sourced?[['OSM footprint','https://www.openstreetmap.org/way/'+e.way]]:[])]){
+    for(const [label,url] of [['Landmark reference',lm.source],['Location reference',lm.locationSource],...(roof?[['Roof reference',roof.source]]:lm.kind==='fountain'?[['Fountain photo',fountainReference.visual]]:[]),...(e.sourced?[['OSM footprint','https://www.openstreetmap.org/way/'+e.way]]:[])]){
       const a=document.createElement('a');a.textContent=label;a.href=url;a.target='_blank';a.rel='noopener noreferrer';links.append(a);
     }
     inspector.classList.remove('hidden');
@@ -139,29 +142,31 @@ export function createCampus(host){
     camera.position.set(t.x+p.offset[0],y+p.offset[1],t.z+p.offset[2]);controls.update();requestDraw();
   }
   for(const p of presets){const b=document.createElement('button');b.className='camera-button';b.textContent=p.name;b.onclick=()=>jump(p);$('.campus-presets').append(b);}
-  for(const lm of landmarks){const b=document.createElement('button');b.className='camera-button';b.textContent=lm.name;b.onclick=()=>{inspect(lm.id);jump({target:lm.id,offset:[100,95,110]});};$('.campus-list').append(b);listButtons.set(lm.id,b);}
+  for(const lm of landmarks){const b=document.createElement('button');b.className='camera-button';b.textContent=lm.name;b.onclick=()=>{inspect(lm.id);jump(lm.id==='fountain'?presets.find(p=>p.target==='fountain'):{target:lm.id,offset:[100,95,110]});};$('.campus-list').append(b);listButtons.set(lm.id,b);}
   function build(elements=[]){
     clearGroup(buildings);clearGroup(roads);clearGroup(foliage);entries.clear();labels.length=0;labelPane.replaceChildren();
     const wayMap=new Map(elements.filter(e=>e.type==='way').map(e=>[e.id,e]));
     let matched=0;
     for(const lm of landmarks){
       const el=lm.ways.map(id=>wayMap.get(id)).find(closedPolygon)||elements.find(e=>e.type==='way'&&lm.match?.test(e.tags?.name||'')&&closedPolygon(e));
-      const anchor=point(lm.lon,lm.lat),pts=el?coords(el).slice(0,-1):rect(anchor,lm.size);
+      const fountainNode=lm.kind==='fountain'?elements.find(e=>e.type==='node'&&e.tags?.amenity==='fountain'&&lm.match.test(e.tags?.name||'')&&Number.isFinite(e.lat)&&Number.isFinite(e.lon)):null;
+      const anchor=fountainNode?point(fountainNode.lon,fountainNode.lat):point(lm.lon,lm.lat),pts=el?coords(el).slice(0,-1):lm.kind==='fountain'?oval(anchor,[lm.size[0]+1,lm.size[1]+1]):rect(anchor,lm.size);
       const center=el?{x:pts.reduce((s,p)=>s+p.x,0)/pts.length,z:pts.reduce((s,p)=>s+p.z,0)/pts.length}:anchor;
       const geo=polygon(pts,lm.height);
-      const mesh=new THREE.Mesh(geo,surfaces.building(lm));
+      const mesh=new THREE.Mesh(geo,lm.kind==='fountain'?surfaces.base('pavers'):surfaces.building(lm));
       mesh.position.y=lm.height ? .20 : .09;mesh.castShadow=!!lm.height;mesh.receiveShadow=true;mesh.userData.id=lm.id;buildings.add(mesh);
       // Selectable source footprint is preserved; all detail is interpretive.
       if(lm.height){
-        const roof=new THREE.Mesh(polygon(pts,0),surfaces.base('roof'));
-        roof.position.y=lm.height+.218;roof.receiveShadow=true;buildings.add(roof);
+        addCampusRoof(buildings,pts,lm,surfaces);
         decorateBuilding(buildings,pts,lm,surfaces);
       }
+      let feature=null;
+      if(lm.kind==='fountain')feature=addFountain(buildings,center,surfaces);
       else if(lm.id==='court'){roads.add(ribbon([...pts,pts[0]],2.2,surfaces.base('pavers'),.12));addCourtPlanting(foliage,pts);}
       const outline=new THREE.LineSegments(new THREE.EdgesGeometry(geo),new THREE.LineBasicMaterial({color:0xe8b754,depthTest:false,transparent:true,opacity:.86}));
       outline.position.y=mesh.position.y+.04;outline.visible=false;outline.renderOrder=10;buildings.add(outline);
-      entries.set(lm.id,{lm,mesh,outline,center,sourced:!!el,way:el?.id});if(el)matched++;
-      addLabel(lm.short,center.x,lm.height+4,center.z,()=>inspect(lm.id));
+      entries.set(lm.id,{lm,mesh,outline,center,feature,sourced:!!el,locationMapped:!!fountainNode,way:el?.id});if(el)matched++;
+      addLabel(lm.short,center.x,lm.height+(lm.kind==='fountain'?5.3:lm.height?5:4),center.z,()=>inspect(lm.id));
     }
     // Secondary context is only added from mapped building polygons. Keep the
     // academic landmarks visually dominant and avoid overlapping their proxies.
@@ -204,13 +209,13 @@ export function createCampus(host){
     if(treePoints.length)addTrees(foliage,treePoints);
     $('.campus-source').textContent=matched?`OSM · ${matched}/${landmarks.length} landmark footprints`:'Reference massing · approximate footprints';
     $('.campus-source').dataset.mode=matched?'live':'fallback';
-    $('.campus-confidence').textContent=`${matched}/${landmarks.length} landmarks and ${roadMatches}/4 road corridors use OSM geometry. Remaining shapes, widths and paths are approximate. Secondary building heights are stylized. ${treePoints.length&&elements.some(e=>e.type==='node'&&e.tags?.natural==='tree')?'Mapped tree locations; canopies stylized.':'Tree planting and formal hedges illustrative.'}`;
+    $('.campus-confidence').textContent=`${matched}/${landmarks.length} landmarks and ${roadMatches}/4 road corridors use OSM geometry. Remaining shapes, widths and paths are approximate; fountain position and roof profiles are photo-referenced or provisional. Secondary building heights are stylized. ${treePoints.length&&elements.some(e=>e.type==='node'&&e.tags?.natural==='tree')?'Mapped tree locations; canopies stylized.':'Tree planting and formal hedges illustrative.'}`;
     if(selected)inspect(selected);requestDraw();
   }
   function pick(e){
     const r=renderer.domElement.getBoundingClientRect();if(!r.width||!r.height)return null;
     pointer.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);ray.setFromCamera(pointer,camera);
-    return ray.intersectObjects([...entries.values()].map(e=>e.mesh),false)[0]?.object.userData.id||null;
+    return ray.intersectObjects([...entries.values()].flatMap(e=>e.feature?[e.mesh,e.feature]:[e.mesh]),true)[0]?.object.userData.id||null;
   }
   let start=null;
   renderer.domElement.addEventListener('pointerdown',e=>{start=[e.clientX,e.clientY];});

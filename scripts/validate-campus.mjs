@@ -12,7 +12,7 @@ for(const l of landmarks){
   assert(l.ways.length||l.approx,'Unverified point must be marked approximate');
   for(const way of l.ways){assert(Number.isInteger(way)&&!ways.has(way));ways.add(way);}
 }
-assert.deepEqual([...ids].sort(),['admin','chancellor','court','education','gandhi','library','taifa','towers']);
+assert.deepEqual([...ids].sort(),['admin','chancellor','court','education','fountain','gandhi','library','taifa','towers']);
 for(const p of presets){assert(p.target==='center'||ids.has(p.target));assert(p.offset.length===3&&p.offset.every(Number.isFinite));}
 for(const road of corridors){assert(road.width>0&&road.points.length>=2);assert(road.points.every(p=>p.length===2&&p.every(Number.isFinite)));}
 console.log(`OK: ${ids.size} campus landmarks, ${ways.size} source way references, ${presets.length} cameras, ${corridors.length} corridors`);
