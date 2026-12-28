@@ -12,6 +12,7 @@ import { addCampusLife, addTurf, insidePolygon, distanceToRoute } from './campus
 import { createTrafficLayer } from './campus-traffic.js';
 import { polygonAreaXZ, centroidXZ } from './geo.js';
 import { buildCompound, createMhcMaterials, addPalms, palmMaterial } from './mhc-buildings.js';
+import { TERRACE, height, walkHeight, drape } from './mhc-terrain.js';
 import { osmSnapshot, siteLayout, polygons, lines, points, rects, rectCorners, toWorld, toLocal, landmarks, presets, unproject, replacedWays, MALL_WAY, contextHeight, roadSpec, drivenRoads, near, wayPoints, isRing } from './mhc-data.js';
 
 /** Evenly spaced positions along a line, with repeatable jitter. */
@@ -50,7 +51,7 @@ export function createMhc(host) {
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.outputColorSpace = THREE.SRGBColorSpace; viewport.append(renderer.domElement);
   const scene = new THREE.Scene(), surfaces = createCampusMaterials(), material = createMhcMaterials(), skyKit = createSkyKit(renderer, scene);
   scene.fog = new THREE.FogExp2(0xc9d4d6, .0003);
-  const camera = new THREE.PerspectiveCamera(49, 1, .3, 9000), controls = new EarthControls(camera, viewport, { bounds: { x: 0, z: 60, radius: 620 }, isActive: () => active, surface: ray => insideHall() ? null : ray.intersectObjects([...entries.values()].filter(e => e.lm.h > 2).map(e => e.mesh), false)[0]?.point });
+  const camera = new THREE.PerspectiveCamera(49, 1, .3, 9000), controls = new EarthControls(camera, viewport, { bounds: { x: 0, z: 60, radius: 620 }, isActive: () => active, ground: height, surface: ray => insideHall() ? null : ray.intersectObjects([...entries.values()].filter(e => e.lm.h > 2).map(e => e.mesh), false)[0]?.point });
   controls.maxDistance = 1100; controls.minDistance = 4; controls.maxPolarAngle = Math.PI * .6;
   const ambient = new THREE.HemisphereLight(0xd8eaff, 0xa59b79, 1), sun = new THREE.DirectionalLight(0xfff4df, 3);
   sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -.0003; sun.shadow.normalBias = .07; sun.shadow.radius = 1.5; scene.add(ambient, sun, sun.target);
@@ -83,10 +84,12 @@ export function createMhc(host) {
   const field = [...lines.track, { x: 900, z: 330 }, { x: 900, z: -900 }, { x: -700, z: -900 }, { x: -700, z: -480 }], fieldMat = surfaces.base('surround'); fieldMat.color.setRGB(.60, .78, .50); layer(new THREE.Mesh(polygon(field, 0), fieldMat), -38, -.04);
   const plot = rectCorners({ ...rects.auditorium }, 6); layer(new THREE.Mesh(polygon(plot, 0), surfaces.base('pavers', { color: 0xc9b49a })), -28, .03);
   for (const k of ['lawn', 'gardenNorth', 'gardenMain', 'gardenWest', 'frontWest', 'frontEast', 'eastLawn', 'verge', 'vergeWest']) layer(new THREE.Mesh(polygon(polygons[k], 0), lawn), ['gardenNorth', 'gardenMain', 'gardenWest', 'lawn'].includes(k) ? -18 : -26, k.startsWith('garden') || k === 'lawn' ? .16 : .07);
+  // Grass banks either side of the staircase.
+  for (const bank of [[[-38, 0], [-5.4, .4], [-5.4, 19.6], [-38, 27.5]], [[5.4, .4], [27, -2], [36, 8.4], [5.4, 19.4]]]) layer(new THREE.Mesh(polygon(bank.map(([x, z]) => toWorld(rects.portico, x, z)), 0), lawn), -27, .05);
   layer(new THREE.Mesh(polygon(polygons.carPark, 0), surfaces.base('pavers', { color: 0xcdb294 })), -25, .08);
   // Lawns laid into the paving are drawn after it and write depth as usual.
   for (const m of ground.children) if (m.position.y === .16) { m.renderOrder = 0; m.material = lawnTop; }
-  const wallLine = lines.wallNorth; buildCompound(compound, material, wallLine);
+  const wallLine = lines.wallNorth; buildCompound(compound, material, wallLine); compound.position.y = TERRACE;
 
   // ------------------------------------------------------------- roads
   const paving = [], tarmac = [], worn = [], drives = [], lanes = [], service = [], paths = []; let roadCount = 0;
@@ -118,7 +121,7 @@ export function createMhc(host) {
   let mallCentre = { x: 0, z: 480 };
   for (const e of mapped) {
     if (!e.tags.building || !isRing(e) || replacedWays.has(e.id)) continue; const pts = wayPoints(e).slice(0, -1), c = centroidXZ(pts); if (!near(c)) continue;
-    const { height } = contextHeight(e, polygonAreaXZ(pts)), g = polygon(pts, height); tagBuilding(g, e.id, height, wallColor(buildingSeed(e.id))); shells.push(g.index ? g.toNonIndexed() : g); obstacles.push(pts); buildingCount++; if (e.id === MALL_WAY) mallCentre = c;
+    const { height: tall } = contextHeight(e, polygonAreaXZ(pts)), g = polygon(pts, tall); tagBuilding(g, e.id, tall, wallColor(buildingSeed(e.id))); { const up = Math.min(...pts.map(q => height(q.x, q.z))), info = g.attributes.aBld; if (up > .01) { g.translate(0, up, 0); for (let i = 0; i < info.count; i++) info.setZ(i, up); } } shells.push(g.index ? g.toNonIndexed() : g); obstacles.push(pts); buildingCount++; if (e.id === MALL_WAY) mallCentre = c;
   }
   const shell = new THREE.Mesh(mergeGeometries(shells), facadeMaterial()); shell.position.y = .1; shell.castShadow = shell.receiveShadow = true; context.add(shell); shells.forEach(g => g.dispose());
 
@@ -133,7 +136,8 @@ export function createMhc(host) {
   buildTrees(foliage, [...one('lotTrees', .42), ...one('fieldTrees', .85), ...along(lines.hedgeVerge, 6.5, 2.5, random).map(p => ({ ...p, s: .5 + random() * .22 })), ...along(lines.fieldRow, 7, 3, random).map(p => ({ ...p, s: .42 + random() * .25 })), ...along(lines.fieldEdge, 11, 4, random).map(p => ({ ...p, s: .4 + random() * .2 }))], { seed: 23, cards: 110 });
   const woods = mapped.filter(e => isRing(e) && (e.tags.natural === 'wood' || e.tags.leisure === 'park')).flatMap(e => scatter(wayPoints(e).slice(0, -1), e.tags.natural === 'wood' ? 9.5 : 17, random, p => near(p) && clear(p)));
   const grove = woods.length > 620 ? woods.filter((_, i) => i % Math.ceil(woods.length / 620) === 0) : woods; buildTrees(foliage, grove.map(p => ({ ...p, s: .95 + random() * .5 })), { seed: 77, cards: 70 });
-  addPalms(foliage, points.palms, palmMaterial());
+  // Two royal palms frame the portico, the taller one on the right.
+  addPalms(foliage, [...points.palms, { ...toWorld(rects.portico, 7.1, 4.1), h: 8.6 }, { ...toWorld(rects.portico, -7.4, 4.4), h: 4.6 }], palmMaterial());
   // Croton hedges around the lawns, low and dense with a few warm tips.
   const hedge = []; const ring = (pts, h, w) => along([...pts, pts[0]], .42, .12, random).forEach(p => hedge.push({ ...p, y: .15, r: w, h })); ring(polygons.gardenMain, .85, .62); ring(polygons.gardenWest, .75, .55); ring(polygons.gardenNorth, .5, .45);
   for (const l of [lines.hedgeSouth, lines.hedgeVerge, lines.hedgeWest, lines.hedgeEast, lines.fieldRow]) along(l, l === lines.fieldRow ? 1.6 : 1.05, 1.2, random).forEach(p => hedge.push({ ...p, y: .05, r: 1.25, h: 1.5 }));
@@ -143,44 +147,45 @@ export function createMhc(host) {
 
   // ------------------------------------------------- vehicles and people
   const p = rects.portico, walk = (r, list) => ({ route: list.map(([x, z]) => toWorld(r, x, z)), width: 2 });
-  const strolls = [walk(p, [[-6, 6], [6, 6]]), walk(p, [[-1.5, 5], [-1.5, 17]]), walk(p, [[1.8, 17], [1.8, 5]]), walk(rects.auditorium, [[27, 13], [30, 2], [33, -8]]), walk(rects.auditorium, [[28, 8], [34, 6], [40, 0]]), { route: [polygons.deck[0], polygons.deck[14] || polygons.deck[5], polygons.deck[12]], width: 2 }, { route: [polygons.court[0], polygons.court[8], polygons.court[4]], width: 2 }];
+  const strolls = [walk(p, [[-4.4, 2.2], [4.4, 2.2]]), walk(p, [[-2.6, 5], [-2.6, 20]]), walk(p, [[2.8, 20], [2.8, 5]]), walk(rects.auditorium, [[27, 13], [30, 2], [33, -8]]), walk(rects.auditorium, [[28, 8], [34, 6], [40, 0]]), { route: [polygons.deck[0], polygons.deck[14] || polygons.deck[5], polygons.deck[12]], width: 2 }, { route: [polygons.court[0], polygons.court[8], polygons.court[4]], width: 2 }];
   addCampusLife(life, { roads: lanes.filter(r => r.route.some(near)), service, paths: [...strolls, ...paths], parking: [polygons.carPark, polygons.motorYard, polygons.motorYard2, polygons.mallLot, ...mapped.filter(e => isRing(e) && e.tags.amenity === 'parking').map(e => wayPoints(e).slice(0, -1))], obstacles: [...obstacles, polygons.canopy] });
   traffic.setRoads(drivenRoads(), 60, { y: .157 });
   const yard = (r, x, z, n) => ({ ...toWorld(r, x, z), n }), solid = q => obstacles.some(o => insidePolygon(q, o)), garden = centroidXZ(polygons.gardenMain), driven = drivenRoads();
-  traffic.setPeople([...strolls, ...paths], 90, { y: .17, gatherings: [yard(p, -4, 9, 4), yard(p, 3.5, 12, 3), yard(p, 0, 15.5, 5), yard(rects.auditorium, 31, 7, 3), { x: garden.x - 3, z: garden.z + 2, n: 4 }, { x: garden.x + 5, z: garden.z - 3, n: 3 }], blocked: solid, onRoad: q => driven.some(r => distanceToRoute(q, r.route) < r.width / 2) });
+  traffic.setPeople([...strolls, ...paths], 90, { y: .17, level: walkHeight, gatherings: [yard(p, -2.4, 22, 4), yard(p, 3, 23.5, 3), yard(p, -3.4, 2.6, 2), yard(rects.auditorium, 31, 7, 3), { x: garden.x - 3, z: garden.z + 2, n: 4 }, { x: garden.x + 5, z: garden.z - 3, n: 3 }], blocked: solid, onRoad: q => driven.some(r => distanceToRoute(q, r.route) < r.width / 2) });
+  drape(ground); drape(roads); drape(foliage); drape(life, walkHeight);
   enhanceTree(scene);
 
   // ---------------------------------------------- landmarks and labels
   const pickMaterial = new THREE.MeshBasicMaterial({ visible: false }), outlineMaterial = new THREE.LineBasicMaterial({ color: 0xe8b754, depthTest: false, transparent: true, opacity: .9 });
   for (const lm of landmarks) {
     const pts = lm.rect ? rectCorners(rects[lm.rect]) : lm.poly ? polygons[lm.poly] : wayPoints(mapped.find(e => e.id === lm.way)).slice(0, -1), geo = polygon(pts, lm.h), mesh = new THREE.Mesh(geo, pickMaterial), outline = new THREE.LineSegments(new THREE.EdgesGeometry(geo), outlineMaterial);
-    mesh.userData.id = lm.id; outline.visible = false; outline.renderOrder = 20; mesh.position.y = outline.position.y = .2; scene.add(mesh, outline); const centre = lm.rect ? { x: rects[lm.rect].x, z: rects[lm.rect].z } : lm.way ? mallCentre : centroidXZ(pts);
+    mesh.userData.id = lm.id; outline.visible = false; outline.renderOrder = 20; scene.add(mesh, outline); const centre = lm.rect ? { x: rects[lm.rect].x, z: rects[lm.rect].z } : lm.way ? mallCentre : centroidXZ(pts), up = height(centre.x, centre.z); mesh.position.y = outline.position.y = up + .2;
     const button = document.createElement('button'); button.className = 'camera-button'; button.textContent = lm.name; button.onclick = () => { inspect(lm.id); focus(lm, centre); }; $('.campus-list').append(button);
-    entries.set(lm.id, { lm, mesh, outline, button, centre }); label(lm.short, centre.x, lm.h + (lm.h > 2 ? 3 : 2), centre.z, () => inspect(lm.id), lm.id);
+    entries.set(lm.id, { lm, mesh, outline, button, centre }); label(lm.short, centre.x, up + lm.h + (lm.h > 2 ? 3 : 2), centre.z, () => inspect(lm.id), lm.id);
   }
   const bypassMid = wayPoints(mapped.find(e => e.id === 231503034)).filter(near); label('Northern Bypass', bypassMid.at(-4)?.x ?? 0, 2, bypassMid.at(-4)?.z ?? 60);
   function label(name, x, y, z, click, id = '') { const el = document.createElement(click ? 'button' : 'span'); el.className = 'campus-label' + (click ? '' : ' road-label'); el.textContent = name; if (click) el.onclick = click; labelPane.append(el); labels.push({ el, x, y, z, id }); }
-  $('.campus-confidence').textContent = `${buildingCount} surrounding building outlines and ${roadCount} roads and paths come from OpenStreetMap. The compound (${Object.keys(siteLayout.rects).length} structures, pool, canopy, lawns and hedges) was digitised by eye from an overhead view, to about 1–2 m. Heights are estimated and the ground is flat. Façade, courtyard and stage finishes follow church photos; other finishes, the number of chairs, vehicles and people are illustrative.`;
+  $('.campus-confidence').textContent = `${buildingCount} surrounding building outlines and ${roadCount} roads and paths come from OpenStreetMap. The compound (${Object.keys(siteLayout.rects).length} structures, pool, canopy, lawns and hedges) was digitised by eye from an overhead view, to about 1–2 m. Heights are estimated; the chapel terrace is raised 3.2 m to suit the 22 entrance steps and the wider ground is simplified. Staircase, façade, courtyard and stage finishes follow photos; other finishes, the number of chairs, vehicles and people are illustrative.`;
 
   // ------------------------------------------------------- interaction
   function placeLabels() {
-    const street = camera.position.y < 7; for (const l of labels) l.show = !street || l.id === selected;
+    const street = camera.position.y < height(camera.position.x, camera.position.z) + 7; for (const l of labels) l.show = !street || l.id === selected;
     layoutLabels(labels, { camera, viewport, shell: host.firstElementChild, visible: labelVisible && !insideHall() && !host.classList.contains('clean-view') });
   }
-  function insideHall() { return camera.position.y < 8 && insidePolygon(camera.position, rectCorners(rects.auditorium)); }
-  function draw() { pending = false; if (!active) return; view.draw(); }
+  function insideHall() { return camera.position.y < TERRACE + 8 && insidePolygon(camera.position, rectCorners(rects.auditorium, 3.2)); }
+  function draw() { pending = false; if (!active) return; const low = walkHeight(camera.position.x, camera.position.z) + .7; if (camera.position.y < low) { camera.position.y = low; camera.lookAt(controls.target); } view.draw(); }
   function requestDraw() { if (active && !pending) { pending = true; requestAnimationFrame(draw); } }
   function resize() { if (!active) return; const w = Math.max(1, viewport.clientWidth), h = Math.max(1, viewport.clientHeight); camera.aspect = w / h; camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(24.5)) * Math.max(1, 1.45 / camera.aspect))); camera.updateProjectionMatrix(); renderer.setSize(w, h, false); view.setSize(w, h); requestDraw(); }
   window.addEventListener('resize', resize); controls.addEventListener('change', requestDraw);
   // Inside the auditorium, dragging looks around the hall instead of moving the ground.
   function go(eye, target, { inside = false, fly = true } = {}) { controls.setMode(inside ? 'orbit' : 'earth'); controls.maxDistance = inside ? 26 : 1100; controls.flyTo(eye, target, fly ? {} : { duration: 0 }); requestDraw(); }
   function jump(s, fly = true) {
-    const place = ([x, y, z]) => { if (s.on) { const q = toWorld(rects[s.on], x, z); return new THREE.Vector3(q.x, y, q.z); } const c = s.at ? centroidXZ(polygons[s.at]) : { x: 0, z: 0 }; return new THREE.Vector3(c.x + x, y, c.z + z); };
+    const place = ([x, y, z]) => { if (s.on) { const q = toWorld(rects[s.on], x, z); return new THREE.Vector3(q.x, y + TERRACE, q.z); } const c = s.at ? centroidXZ(polygons[s.at]) : { x: 0, z: 0 }; return new THREE.Vector3(c.x + x, y + TERRACE, c.z + z); };
     go(place(s.eye), place(s.target), { inside: s.inside, fly });
   }
   function focus(lm, c) {
     const s = { entrance: 1, courtyard: 2, pool: 3 }[lm.id]; if (s) return jump(presets[s]);
-    const d = { tworivers: 230, mainbuilding: 52, auditorium: 62, canopy: 34, carpark: 52 }[lm.id] || 50, back = lm.id === 'canopy' || lm.id === 'tworivers' ? -1 : 1; go(new THREE.Vector3(c.x - d * .45, d * .55, c.z + d * .85 * back), new THREE.Vector3(c.x, 2.5, c.z));
+    const d = { tworivers: 230, mainbuilding: 52, auditorium: 62, canopy: 34, carpark: 52 }[lm.id] || 50, back = lm.id === 'canopy' || lm.id === 'tworivers' ? -1 : 1; const up = height(c.x, c.z); go(new THREE.Vector3(c.x - d * .45, up + d * .55, c.z + d * .85 * back), new THREE.Vector3(c.x, up + 2.5, c.z));
   }
   for (const s of presets) { const b = document.createElement('button'); b.className = 'camera-button'; b.textContent = s.name; b.onclick = () => { inspect(null); jump(s); }; $('.campus-presets').append(b); }
   function paint() { for (const [id, e] of entries) { e.outline.visible = id === hovered || (id === selected && !insideHall()); e.button.classList.toggle('active', id === selected); } requestDraw(); }

@@ -12,7 +12,7 @@
 
 | Landmark | Prior fallback lat, lon | Updated lat, lon | Source element and confidence | Approx. displacement | Mapped area |
 | --- | --- | --- | --- | ---: | ---: |
-| UoN Towers | -1.2791100, 36.8165100 | -1.2792602, 36.8164682 | [1408251906](https://www.openstreetmap.org/way/1408251906), high-rise building part, relation [19280751](https://www.openstreetmap.org/relation/19280751) | 17.3 m | 842 m² |
+| UoN Towers | -1.2791100, 36.8165100 | -1.2792420, 36.8164373 (corrected, see below) | [1408251906](https://www.openstreetmap.org/way/1408251906), high-rise building part, relation [19280751](https://www.openstreetmap.org/relation/19280751) | 17.3 m | 842 m² |
 | Great Court | -1.2798000, 36.8166500 | -1.2798206, 36.8166232 | [79622541](https://www.openstreetmap.org/way/79622541), named grass outline | 3.8 m | 4,865 m² |
 | Taifa Hall | -1.2795000, 36.8171300 | -1.2796540, 36.8174222 | [1302548203](https://www.openstreetmap.org/way/1302548203), unnamed candidate opposite American Wing and next to Gandhi Wing; identity inferred | 36.7 m | 511 m² |
 | Mahatma Gandhi Wing | -1.2799800, 36.8173300 | -1.2800242, 36.8173302 | [1580259992](https://www.openstreetmap.org/way/1580259992), named outline (OSM spelling “Ghandhi”) | 4.9 m | 1,640 m² |
@@ -29,6 +29,36 @@
 - **Context:** 88 other mapped building outlines are rendered, including the podium, Hyslop Building, Science Theatre, 8-4-4 Building, CCU, Graduation Square Pavilion, Mechanical Engineering Building and American Wing. Named anchors can be inspected. This count includes nearby structures, not an inventory of university-owned buildings. OSM building parts are not rendered as overlapping duplicates of their modeled parents.
 - **Landscape:** The Great Court and Chancellor's Court use mapped irregular polygons, 59 mapped pedestrian way segments and 77 mapped trees. Additional mapped green spaces and parking polygons are represented. Trees' species, canopy sizes and ornamental hedges are illustrative. Fountain basin shape and sculpture heading are not surveyed.
 - **Offline baseline:** The campus view uses the bundled snapshot consistently, not a network-dependent OSM API request or fallback rectangular layout. The source badge reports extraction date. The inspector separates geometric source from uncertain building identity. A north-up map-audit camera and a full-campus aerial preset expose layout relationships.
+
+## Building overlap audit
+
+`scripts/validate-campus-overlaps.mjs` builds all 500 buildings and building parts as the page does, plus the gates, boundary walls and footbridge, and tests every close pair triangle by triangle with 2 cm of slack. It also looks for parts hidden wholly inside a neighbour. It runs in `npm run check`.
+
+The mapped outlines themselves do not overlap at ground level; the five coincident pairs in the extract are towers standing on their own podiums. The faults were in the models, which reached beyond their outlines:
+
+| Pair | Cause | Correction |
+| --- | --- | --- |
+| Administration / Towers | Displaced tower outline, up to 2.4 m into Administration | Tower moved to its photographed position (next section); Administration is a full rectangle |
+| Administration / Towers podium | Rear canopy, sunshade and roof overhang | Drawn in over the two western rear bays |
+| Education / Towers | North end squared off; tower base and coping bands too wide | Stepped mapped end; tower base and bands keep to the outline |
+| Towers / podium | Windows and bands on the shared wall | Omitted on party walls |
+| Taifa Hall / Gandhi Wing | Entrance canopy 3.8 m deep | 3.0 m deep |
+| Gandhi Wing / blue-roofed building | Eaves into the wing, 0.46 m gap | No eaves or windows on that side |
+| Faculty offices / laboratories | Roof overhang and trim across a shared wall | Omitted on the shared wall |
+| Main Gate / guardhouse and carport | Gatehouses drawn over both | Inferred gate position moved 2.7 m towards University Way |
+
+Trees, vehicles and street furniture are outside this check.
+
+## Towers and Administration: outline correction
+
+The mapped tower part cut a recess into Administration's west end. Two satellite views show a complete rectangular roof with a straight west end, so the recess is not real. A 66 m tower leans across its surroundings in aerial imagery, and the outline appears to have been traced with that displacement.
+
+- **Shape:** traced from the tower roof in Esri World Imagery, about 0.3 m per pixel.
+- **Position:** solved from the [Great Court photograph](https://ipmo.uonbi.ac.ke/node/259), using Administration's piers and gables to locate the camera. Solutions put the ground position 6.2 to 8.4 m east and 1.6 to 2.3 m north of the visible roof. The 5.5 m east and 2.0 m north used here is slightly under that range, because the tower cannot stand inside Administration. Expected error is 1 to 2 m.
+- **Result:** the tower stands about 5 to 6 m west of its mapped outline. Administration's end recesses are removed. Its eight gables are confirmed by nine piers in the front photograph.
+- **Also corrected:** octagonal helipad, extent of the taller east core, and the taller podium block behind it (25 m, by proportion).
+
+`data/campus-osm-snapshot.json` is unchanged. Replacement outlines are in `data/campus-outline-corrections.json`. The tower interior plans keep the original mapped outline they were fitted to.
 
 ## Residual uncertainty
 

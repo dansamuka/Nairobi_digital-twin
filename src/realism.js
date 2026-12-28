@@ -145,7 +145,7 @@ function vertexPatch(shader, kind) {
           rp=instanceMatrix*rp; rn=mat3(instanceMatrix)*rn;
         #endif
         vRW=(modelMatrix*rp).xyz; vRN=normalize(mat3(modelMatrix)*rn); }
-      ${facade ? '#ifdef FACADE_ATTR\nvBld=aBld;\n#else\nvBld=vec3(fract(modelMatrix[3].x*.137+modelMatrix[3].z*.071),uTop,0.);\n#endif' : ''}
+      ${facade ? '#ifdef FACADE_ATTR\nvBld=aBld; vRL.y-=aBld.z;\n#else\nvBld=vec3(fract(modelMatrix[3].x*.137+modelMatrix[3].z*.071),uTop,0.);\n#endif' : ''}
       ${road ? 'vUR=vec3(uv,aWidth);' : ''}`);
 }
 

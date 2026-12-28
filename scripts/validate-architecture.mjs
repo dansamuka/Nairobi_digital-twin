@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import {architecture,contextArchitecture,addArchitecture,addFrontages} from '../src/campus-architecture.js';
 import {landmarks} from '../src/campus-data.js';
 import {policeWall,policeWallNorth,lanesideParking} from '../src/campus-precinct.js';
-import {bridgeDeck} from '../src/campus-entrances.js';
+import {footbridgeLayout,DECK} from '../src/campus-footbridge.js';
 import {distanceToRoute,insidePolygon} from '../src/campus-life.js';
 import {spatialSnapshot,projectPoint,roadWidth,ringPoints,sourceHeight} from '../src/campus-spatial.js';
 import {createCampusMaterials} from '../src/campus-visuals.js';
@@ -44,6 +44,11 @@ for(const wall of [policeWall,policeWallNorth])for(let i=1;i<wall.length;i++)for
 const beside=lanesideParking(route(125687152),()=>.5);assert(beside.length>8&&beside.every(c=>jobs.every(j=>!insidePolygon(c,j.points))));
 const fronts=addFrontages(new THREE.Group(),{police:route(1162006420),engineering:route(125687152),exit:route(918555361),road},surfaces);fronts.traverse(o=>{if(o.isInstancedMesh)assert(o.instanceMatrix.array.every(Number.isFinite));});assert(part(fronts,'policeYellow')&&part(fronts,'hedge'));
 const canopy=part(fronts,'maroonRoof').geometry.attributes.position;for(let i=0;i<canopy.count;i++)assert(distanceToRoute({x:canopy.getX(i),z:canopy.getZ(i)},road)>3.6,'Gate canopy over Harry Thuku Road');
-// The footbridge stays level over the campus drive and ends in a stair.
-const {deck,heights,stair}=bridgeDeck(route(582460174));assert(heights.at(-1)===heights.at(-2)&&heights.at(-1)>4.5&&stair&&Math.hypot(deck.at(-1).x-stair[1].x,deck.at(-1).z-stair[1].z)>5);
+// The footbridge is level over University Way and ramps to the ground at both ends.
+{const b=footbridgeLayout(route(582460174)),h=b.height;assert(h(0)<.3&&h(b.line.length)<.3&&h(b.k(0))===DECK&&h(b.k(39))===DECK);
+  for(const s of [b.level0,b.line.length-b.level1])assert(DECK/s<.11,'Ramp too steep');
+  // Piers and stairs keep clear of every carriageway.
+  for(const s of Object.values(b.piers)){const f=b.line.frame(s);for(const r of roads)assert(distanceToRoute(f,r.route)>r.width/2+.3,'Footbridge pier in a carriageway');}
+  for(const s of b.stairs)for(const p of s.slice(1))for(const r of roads)assert(distanceToRoute(p,r.route)>r.width/2+1.3,'Footbridge stair in a carriageway');
+  for(let s=0;s<=b.line.length;s+=2){const f=b.line.frame(s);if(h(s)<6)for(const r of roads)assert(distanceToRoute(f,r.route)>r.width/2+1.6,`Ramp in a carriageway at ${f.x.toFixed(1)},${f.z.toFixed(1)}`);}}
 console.log('OK: '+jobs.length+' photo-referenced building models within their mapped outlines');

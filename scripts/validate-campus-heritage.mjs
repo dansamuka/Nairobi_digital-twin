@@ -5,7 +5,7 @@ import {resolveLandmark,spatialSnapshot,projectPoint} from '../src/campus-spatia
 import {polygonAreaXZ} from '../src/geo.js';
 import {createCampusMaterials} from '../src/campus-visuals.js';
 import {administrationLayout,administrationRoofGeometry,addAdministrationBuilding,administrationProfile} from '../src/campus-administration.js';
-import {entranceProfiles,resolveEntrance,addEntrance,bridgeHeights,customBridgeWays} from '../src/campus-entrances.js';
+import {entranceProfiles,resolveEntrance,addEntrance,customBridgeWays} from '../src/campus-entrances.js';
 const materials=createCampusMaterials(),group=new THREE.Group(),lm=landmarks.find(x=>x.id==='admin'),a=resolveLandmark(lm),court=resolveLandmark(landmarks.find(x=>x.id==='court'));
 assert.equal(a.source.id,79622529);assert.equal(a.confidence,'inferred-identity');
 const l=administrationLayout(a.points,lm.height),roof=administrationRoofGeometry(a.points,lm.height);
@@ -35,13 +35,12 @@ assert.equal(bridge.source.id,582460174);assert.equal(bridge.confidence,'mapped-
 assert(bridge.source.tags.bridge==='yes'&&bridge.source.tags.highway==='footway');
 assert.deepEqual(bridge.route,bridge.source.geometry.map(([lon,lat])=>projectPoint(lon,lat)));
 assert.equal(bridge.stairs.length,2);assert.equal(customBridgeWays.size,3);
-for(const s of bridge.stairs)assert(bridge.route.some(p=>Math.hypot(s[0].x-p.x,s[0].z-p.z)<.02),'Stairs connect to mapped deck');
-const h=bridgeHeights(bridge.route);assert.equal(h[0],.20);assert.equal(h.at(-1),.20);assert(h.slice(1,-1).every(x=>x>=5));
+for(const s of bridge.stairs)assert(bridge.route.some(p=>Math.hypot(s[0].x-p.x,s[0].z-p.z)<3.5),'Stairs connect near the mapped junctions');
 for(const r of [gate,bridge]){
   assert(r.profile.geometryLabel&&r.profile.confidence&&r.profile.heightLabel);
-  const feature=addEntrance(group,r,materials);assert(feature.children.length>=3&&feature.children.length<=10);
+  const feature=addEntrance(group,r,materials);assert(feature.children.length>=3&&feature.children.length<=12);
   feature.updateMatrixWorld(true);
-  const bounds=new THREE.Box3().setFromObject(feature);assert(bounds.max.y>4&&bounds.max.y<9);
+  const bounds=new THREE.Box3().setFromObject(feature);assert(bounds.max.y>4&&bounds.max.y<(r===bridge?16.6:9));
   for(const m of feature.children){
     assert(m.userData.id===r.profile.id&&m.geometry.attributes.position.array.every(Number.isFinite));
     assert(m.castShadow&&m.receiveShadow);

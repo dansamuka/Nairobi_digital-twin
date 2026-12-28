@@ -39,10 +39,11 @@ export function flightPath(from, to) {
 }
 
 export class EarthControls extends EventDispatcher {
-  /** surface(raycaster) may return the nearest solid point under the pointer. */
-  constructor(camera, element, { surface = null, bounds = null, minHeight = 1.7, isActive = () => true } = {}) {
+  /** ground(x, z) gives the height of sloping land.
+   *  surface(raycaster) may return the nearest solid point under the pointer. */
+  constructor(camera, element, { surface = null, ground = null, bounds = null, minHeight = 1.7, isActive = () => true } = {}) {
     super();
-    Object.assign(this, { camera, element, surface, bounds, minHeight, isActive });
+    Object.assign(this, { camera, element, surface, ground, bounds, minHeight, isActive });
     this.target = new Vector3(); this.minDistance = 4; this.maxDistance = 2000; this.maxPolarAngle = Math.PI * .6;
     this.enableZoom = true; this.enabled = true; this.mode = 'earth'; this.flying = false;
     this._ray = new Raycaster(); this._ndc = new Vector2(); this._pointers = new Map(); this._keys = new Set();
@@ -77,7 +78,7 @@ export class EarthControls extends EventDispatcher {
   pick(x, y, out = new Vector3()) {
     const ray = this._cast(x, y), solid = this.surface?.(ray);
     if (solid && solid.distanceTo(ray.ray.origin) > .5) return out.copy(solid);
-    groundPoint(ray.ray, 0, out);
+    groundPoint(ray.ray, 0, out); if (this.ground) for (let i = 0; i < 3; i++) groundPoint(ray.ray, Math.min(this.ground(out.x, out.z), ray.ray.origin.y - .2), out);
     const reach = Math.max(this.distance * 4, this.camera.position.y * 6, 40), d = out.distanceTo(ray.ray.origin);
     if (d > reach) out.sub(ray.ray.origin).multiplyScalar(reach / d).add(ray.ray.origin);
     return out;
@@ -113,7 +114,7 @@ export class EarthControls extends EventDispatcher {
         if (d > radius) this.translate(dx * (radius / d - 1), dz * (radius / d - 1));
       }
       // At eye level, tilting further looks up instead of going underground.
-      if (p.y < this.minHeight) { const dy = this.minHeight - p.y; p.y += dy; t.y += dy; }
+      const low = this.minHeight + (this.ground?.(p.x, p.z) || 0); if (p.y < low) { const dy = low - p.y; p.y += dy; t.y += dy; }
     }
   }
   /** Point the camera and tell the view if anything moved. */

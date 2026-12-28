@@ -83,34 +83,36 @@ export function peopleMaterial() {
 // --------------------------------------------------------------- behaviour
 /** Footways as a network of straight pieces sampled every half metre. */
 export function footNetwork(paths) {
-  const key = p => Math.round(p.x * 2) + ',' + Math.round(p.z * 2), uses = new Map(), edges = [], at = new Map();
+  const key = p => Math.round(p.x * 2) + ',' + Math.round(p.z * 2) + (p.y === undefined ? '' : 'up'), uses = new Map(), edges = [], at = new Map();
   for (const { route } of paths) route.forEach((p, i) => { const k = key(p); uses.set(k, (uses.get(k) || 0) + (i && i < route.length - 1 ? 2 : 1)); });
   const put = (k, e) => { if (!at.has(k)) at.set(k, []); at.get(k).push(e); };
-  for (const { route, width } of paths) {
+  for (const { route, width, raised, people = 0 } of paths) {
     let run = [route[0]];
     for (let i = 1; i < route.length; i++) {
       run.push(route[i]); if (i < route.length - 1 && uses.get(key(route[i])) < 3) continue;
       const line = roundRoute(run, 1.5), cum = [0]; for (let j = 1; j < line.length; j++) cum.push(cum[j - 1] + hyp(line[j - 1], line[j]));
-      if (cum.at(-1) > 1.5) { const e = { line, cum, length: cum.at(-1), width: width || 1.8, a: key(run[0]), b: key(run.at(-1)) }; edges.push(e); put(e.a, e); put(e.b, e); } run = [route[i]];
+      if (cum.at(-1) > 1.5) { const e = { line, cum, length: cum.at(-1), width: width || 1.8, raised, people, a: key(run[0]), b: key(run.at(-1)) }; edges.push(e); put(e.a, e); put(e.b, e); } run = [route[i]];
     }
   }
   return { edges, at };
 }
-function onLine(e, s) { const c = e.cum; let i = 1; while (i < c.length - 1 && c[i] < s) i++; const a = e.line[i - 1], b = e.line[i], l = c[i] - c[i - 1] || 1, t = clamp((s - c[i - 1]) / l, 0, 1); return { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, ux: (b.x - a.x) / l, uz: (b.z - a.z) / l }; }
+function onLine(e, s) { const c = e.cum; let i = 1; while (i < c.length - 1 && c[i] < s) i++; const a = e.line[i - 1], b = e.line[i], l = c[i] - c[i - 1] || 1, t = clamp((s - c[i - 1]) / l, 0, 1); return { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, y: a.y === undefined ? undefined : a.y + (b.y - a.y) * t, ux: (b.x - a.x) / l, uz: (b.z - a.z) / l }; }
 
+const RAISED = .21; // standing height above flat paving
 export class PeopleModel {
   /** `gatherings` are places where a few people stand and talk: {x, z, n}. */
-  constructor(paths, { limit = 120, gatherings = [], blocked = () => false, onRoad = () => false, traffic = () => [], random = seededRandom(4099) } = {}) {
-    Object.assign(this, footNetwork(paths), { random, blocked, onRoad, traffic, people: [], groups: [], time: 0 });
+  constructor(paths, { limit = 120, gatherings = [], blocked = () => false, onRoad = () => false, level = () => 0, traffic = () => [], random = seededRandom(4099) } = {}) {
+    Object.assign(this, footNetwork(paths), { random, blocked, level, traffic, roadAt: onRoad, people: [], groups: [], time: 0 });
     const person = (g, x, z, angle) => { const kinds = ['man', 'woman', 'student'], p = { id: this.people.length, kind: kinds[Math.floor(random() * 2.99)], x, z, angle, v: 0, phase: random() * 6.28, walk: 0, mode: 0, seed: random(), size: .93 + random() * .12, group: g, slot: g.members.length }; if (p.kind === 'woman') p.size -= .05; g.members.push(p); this.people.push(p); };
     for (const { x, z, n = 3 } of gatherings) { if (this.people.length + n > limit) break; const g = { members: [], still: true, x, z, turn: random() * 6.28, spread: .46 + n * .07 }; for (let i = 0; i < n; i++) person(g, x, z, 0); this.groups.push(g); this.settle(g); }
     const total = this.edges.reduce((s, e) => s + e.length, 0);
     for (let tries = 0; this.edges.length && this.people.length < limit && tries < limit * 4; tries++) {
-      let r = random() * total, e; for (e of this.edges) if ((r -= e.length) < 0) break; const s = random() * e.length, q = onLine(e, s); if (blocked(q) || onRoad(q)) continue;
-      const n = Math.min(limit - this.people.length, random() < .52 ? 1 : random() < .78 ? 2 : 3), g = { members: [], edge: e, dir: random() < .5 ? 1 : -1, s, speed: 1.02 + random() * .42 - n * .05, rest: 0, next: 8 + random() * 60, cool: random() * 30 };
+      let r = random() * total, e = this.edges.find(e => e.people > 0); if (!e) for (e of this.edges) if ((r -= e.length) < 0) break; const s = random() * e.length, q = onLine(e, s); if (q.y === undefined && (blocked(q) || onRoad(q))) continue;
+      const n = Math.min(limit - this.people.length, random() < .52 ? 1 : random() < .78 ? 2 : 3), g = { members: [], edge: e, dir: random() < .5 ? 1 : -1, s, speed: 1.02 + random() * .42 - n * .05, rest: 0, next: 8 + random() * 60, cool: random() * 30 }; e.people -= n;
       for (let i = 0; i < n; i++) person(g, q.x, q.z, 0); this.groups.push(g); for (const p of g.members) { const t = this.slot(g, p); Object.assign(p, { x: t.x, z: t.z, angle: t.angle }); }
     }
   }
+  onRoad(q) { return q.y === undefined && this.roadAt(q); }
   /** Stand people in a loose ring facing one another. */
   settle(g) { for (const p of g.members) { const t = this.slot(g, p); Object.assign(p, { x: t.x, z: t.z, angle: t.angle, mode: 1 }); } }
   slot(g, p) {
@@ -136,8 +138,8 @@ export class PeopleModel {
   near(g) { return this.grid.get(g.cell) || []; }
   /** Step to the side of the path and talk for a while. */
   gather(groups, seconds) {
-    const g = groups[0], q = onLine(g.edge, g.s), side = g.edge.width / 2 + .35, ux = q.ux * g.dir, uz = q.uz * g.dir; let c = null;
-    for (const k of [1, -1]) { const p = { x: q.x + uz * side * k, z: q.z - ux * side * k }; if (!this.blocked(p) && !this.onRoad(p)) { c = p; break; } } if (!c) return false;
+    const g = groups[0], q = onLine(g.edge, g.s), side = g.edge.raised ? g.edge.width / 2 - .62 : g.edge.width / 2 + .35, ux = q.ux * g.dir, uz = q.uz * g.dir; let c = null;
+    for (const k of [1, -1]) { const p = { x: q.x + uz * side * k, z: q.z - ux * side * k }; if (g.edge.raised || !this.blocked(p) && !this.onRoad(p)) { c = p; break; } } if (!c) return false;
     const count = groups.reduce((s, o) => s + o.members.length, 0); let first = 0; for (const o of groups) { o.chat = { x: c.x, z: c.z, turn: Math.atan2(uz, -ux), count, first, spread: .42 + count * .06, until: this.time + seconds }; first += o.members.length; } return true;
   }
   update(dt) {
@@ -154,6 +156,7 @@ export class PeopleModel {
     for (const p of this.people) {
       const g = p.group, t = this.slot(g, p), dx = t.x - p.x, dz = t.z - p.z, d = Math.hypot(dx, dz), stand = t.stand || g.waiting, want = d < .04 ? 0 : Math.min(stand ? 1.25 : 2.1, d / (stand ? .55 : .32));
       p.v += clamp(want - p.v, -4 * dt, 3 * dt); if (d > .001) { const k = Math.min(1, p.v * dt / d); p.x += dx * k; p.z += dz * k; }
+      const level = g.edge?.raised ? onLine(g.edge, g.s).y - RAISED : this.level(p.x, p.z); p.y = p.y === undefined || Math.abs(level - p.y) > 1 ? level : p.y + (level - p.y) * Math.min(1, dt * 9);
       const moving = p.v > .22; p.angle = turnTo(p.angle, moving && d > .12 ? Math.atan2(dx, dz) : t.angle, dt * (moving ? 5 : 2.6));
       p.walk += (clamp(p.v / 1.15, 0, 1) - p.walk) * Math.min(1, dt * 7); p.phase = (p.phase + p.v * p.size * dt * 4.45) % 6.28318;
       const people = t.stand ? g.chat?.count || g.members.length : 0; p.mode = people > 1 ? 1 : people === 1 ? 2 : 0;
@@ -163,7 +166,7 @@ export class PeopleModel {
 
 // ------------------------------------------------------------------- drawing
 const shirts = [0xe9e6dc, 0xd9dde2, 0x2b3547, 0x6b3230, 0x46584a, 0xa88f5c, 0x7e90a6, 0x2a2c30, 0x96604a, 0x5b4a60, 0xf0efe9, 0x5a7676, 0x97a1a8], dresses = [0x94533f, 0x3d4f6b, 0xb3935a, 0x57384f, 0x466a5f, 0xd8d2c4, 0x7d3d4b, 0x30323c], trousers = [0x20252f, 0x2c3647, 0x17181b, 0x4d4539, 0x37393d, 0x5d5a50, 0x36455c];
-export function createPeople(paths, { y = .21, shadows = false, ...options } = {}) {
+export function createPeople(paths, { y = RAISED, shadows = false, ...options } = {}) {
   const model = new PeopleModel(paths, options), group = new THREE.Group(), material = peopleMaterial(), random = seededRandom(733), sets = [], o = new THREE.Object3D(), tint = new THREE.Color(), lean = { x: 0, z: 0 }; group.name = 'people';
   for (const kind of ['man', 'woman', 'student']) {
     const list = model.people.filter(p => p.kind === kind), n = list.length; if (!n) continue; const g = figureGeometry(kind), mesh = new THREE.InstancedMesh(g, material, n), attribute = (name, size, fill) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(n * size), size); list.forEach((p, i) => a.set(fill(p), i * size)); g.setAttribute(name, a); return a; }, pick = l => tint.set(l[Math.floor(random() * l.length)]).toArray();
@@ -177,12 +180,12 @@ export function createPeople(paths, { y = .21, shadows = false, ...options } = {
   function sync() {
     let n = 0; material.userData.time.value = model.time;
     for (const { mesh, list, move } of sets) {
-      list.forEach((p, i) => { const k = p.id < model.people.length * shown ? p.size : .0001; o.position.set(p.x, y, p.z); o.rotation.set(0, p.angle, 0); o.scale.setScalar(k); o.updateMatrix(); mesh.setMatrixAt(i, o.matrix); move.setXYZW(i, p.phase, p.walk, p.mode, p.seed);
-        if (shade) { o.position.set(p.x + lean.x / 2, y + .012, p.z + lean.z / 2); o.rotation.y = Math.atan2(lean.x, lean.z); o.scale.set(.62 * k, 1, (.62 + Math.hypot(lean.x, lean.z)) * k); o.updateMatrix(); shade.setMatrixAt(n++, o.matrix); } });
+      list.forEach((p, i) => { const k = p.id < model.people.length * shown ? p.size : .0001; o.position.set(p.x, y + (p.y || 0), p.z); o.rotation.set(0, p.angle, 0); o.scale.setScalar(k); o.updateMatrix(); mesh.setMatrixAt(i, o.matrix); move.setXYZW(i, p.phase, p.walk, p.mode, p.seed);
+        if (shade) { o.position.set(p.x + lean.x / 2, y + (p.y || 0) + .012, p.z + lean.z / 2); o.rotation.y = Math.atan2(lean.x, lean.z); o.scale.set(.62 * k, 1, (.62 + Math.hypot(lean.x, lean.z)) * k); o.updateMatrix(); shade.setMatrixAt(n++, o.matrix); } });
       mesh.instanceMatrix.needsUpdate = move.needsUpdate = true;
     }
     if (shade) shade.instanceMatrix.needsUpdate = true;
   }
-  sync();
+  model.update(0); sync();
   return { group, model, update(dt) { model.update(dt); sync(); }, setDensity(v) { shown = v; }, setSun(d) { const k = Math.min(2.6, 1.6 / Math.max(.3, d.y)); lean.x = -d.x * k; lean.z = -d.z * k; sync(); }, dispose() { group.traverse(n => { n.geometry?.dispose(); n.material?.dispose(); }); } };
 }

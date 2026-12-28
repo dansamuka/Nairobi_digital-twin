@@ -10,6 +10,7 @@ import { createProgressiveRenderer } from './campus-render.js';
 import { addArchitecture, addFrontages, architecture, contextArchitecture, contextNames } from './campus-architecture.js';
 import { lanesideParking, civilForecourt } from './campus-precinct.js';
 import {publicRealmPlan,addPublicRealm,distanceToRoute,addBelowGradeOverlay} from './campus-public-realm.js';
+import {architectureHeight,neighbourRings} from './campus-massing.js';
 import {contextReferences,contextColor,contextStyle,polygonGeometry,addContextRoof,addChapel,addAnniversary,addTheatreMarquee} from './campus-context.js';
 import { addCampusLife, addTurf } from './campus-life.js';
 import { createTrafficLayer } from './campus-traffic.js';
@@ -17,6 +18,7 @@ import { addCampusRoof, roofProfiles } from './campus-roofs.js';
 import { addFountain, fountainReference } from './campus-fountain.js';
 import { addScienceBuilding, scienceProfiles } from './campus-science.js';
 import {administrationProfile} from './campus-administration.js';
+import {footbridgeRing,footbridgeWalk} from './campus-footbridge.js';
 import {addEntrance, entranceProfiles, resolveEntrance, customBridgeWays} from './campus-entrances.js';
 import {createInteriorView} from './campus-interior-view.js';
 import './campus-interiors.css';
@@ -28,16 +30,6 @@ function clearGroup(group){
   const geometries=new Set(),materials=new Set();
   group.traverse(o=>{if(o.geometry)geometries.add(o.geometry);if(o.material)for(const m of [o.material].flat())materials.add(m);});
   group.clear();geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());
-}
-// Photo-proportioned heights where OSM has none; mapped heights always win.
-function architectureHeight(el){
-  const mapped=sourceHeight(el),photo={1302548201:13.6,1302548202:15,79418625:10.8,244282966:17.6,125224209:10.6,248966938:7.4,248966923:6.6,248966962:4.2,244282776:4.6,248965907:3.6,239939615:10.4,445860811:3.2,1302554836:3.2,445860804:3.2,1199232523:3,1199232524:3}[el.id];
-  // Untagged kiosks and guardrooms are single-storey, not two-storey blocks.
-  if(mapped.description==='Illustrative height'&&el.tags?.building!=='carport'&&!photo&&isRing(el)){
-    const p=ringPoints(el);let area=0;p.forEach((a,i)=>{const b=p[(i+1)%p.length];area+=a.x*b.z-b.x*a.z;});
-    if(Math.abs(area)/2<62)return {height:3,description:'Illustrative single storey'};
-  }
-  return photo&&mapped.description==='Illustrative height'?{height:photo,description:photo+' m · estimated by proportion'}:mapped;
 }
 export function createCampus(host){
   host.innerHTML=`<div class="app-shell campus-shell">
@@ -114,7 +106,7 @@ export function createCampus(host){
   }
   function requestDraw(){if(active&&!pending){pending=true;requestAnimationFrame(draw);}}
   function resize(){if(!active)return;const w=Math.max(1,viewport.clientWidth),h=Math.max(1,viewport.clientHeight);camera.aspect=w/h;camera.fov=THREE.MathUtils.radToDeg(2*Math.atan(Math.tan(THREE.MathUtils.degToRad(49/2))*Math.max(1,1.45/camera.aspect)));camera.updateProjectionMatrix();renderer.setSize(w,h,false);view.setSize(w,h);requestDraw();}
-  window.addEventListener('resize',resize);controls.addEventListener('change',()=>{if(interior.active&&camera.position.y<.45){camera.position.y=.45;camera.lookAt(controls.target);}requestDraw();});
+  window.addEventListener('resize',resize);controls.addEventListener('change',()=>{const near=camera.position.y<30?.8:2;if(!interior.active&&camera.near!==near){camera.near=near;camera.updateProjectionMatrix();}if(interior.active&&camera.position.y<.45){camera.position.y=.45;camera.lookAt(controls.target);}requestDraw();});
   function paintHighlights(){
     for(const [id,e] of entries){if(e.outline)e.outline.visible=id===selected||id===hovered;e.mesh.material.emissive.set(id===selected?0x916900:id===hovered?0x554500:0x000000);e.mesh.material.emissiveIntensity=.48;listButtons.get(id)?.classList.toggle('active',id===selected);}
     requestDraw();
@@ -128,9 +120,9 @@ export function createCampus(host){
     if(!id||!entries.has(id)){inspector.classList.add('hidden');return;}
     const e=entries.get(id),lm=e.lm,roof=roofProfiles[id],arch=architecture[id],science=architecturalProfiles[id],contextRef=contextReferences[e.source.id];
     inspector.querySelector('h2').textContent=lm.name;
-    const interiorId=id==='osm-1408833838'?'towers':id;
-    enter.hidden=interiorId!=='towers'&&interiorId!=='library';
-    enter.onclick=enter.hidden?null:()=>interior.open(interiorId,enter);
+    const interiorId={'osm-1408833838':'towers','osm-125224209':'civil','osm-248966938':'civil'}[id]||id;
+    enter.hidden=!['towers','library','civil'].includes(interiorId);
+    enter.onclick=enter.hidden?null:()=>interior.open(interiorId,enter,id==='osm-248966938'?'LAB':undefined);
     const grid=inspector.querySelector('.inspector-grid');grid.replaceChildren();
     const confidence={mapped:'Named OSM outline', 'mapped-part':'Mapped tower part · relation 19280751','inferred-identity':'Mapped outline · identity inferred','inferred-point':'Mapped fountain point · identity inferred','inferred-gateway':'Mapped driveway · gate position inferred','mapped-route':'Mapped bridge route',context:'Mapped context outline'}[e.confidence]||'Mapped outline';
     for(const [k,v] of [['Primary use',lm.fn],['Era / context',lm.era],['Location',confidence],['Map source',e.source.type+' '+e.source.id+' · snapshot '+spatialSnapshot.metadata.extracted],...(contextRef?[['Architecture',contextRef.summary],['Model confidence','Photo-referenced exterior interpretation']]:[]),['Geometry',lm.geometryLabel||(e.source.type==='way'?'Mapped outline':'Point only · basin shape illustrative')],['Height',lm.heightLabel||(lm.height?lm.id==='towers'?'66 m · OSM reported':lm.id==='library'?'20 m · OSM reported':'Estimated · not measured':lm.kind==='fountain'?'Sculpture · unmeasured':'Landscape')],...(arch?[['Architecture',arch.summary],['Model confidence',arch.confidence]]:science?[['Architecture',science.architecture],...(science.artwork?[['Artwork',science.artwork]]:[]),['Model confidence',science.confidence]]:[]),...(roof?[['Roof form',roof.label],['Roof confidence',roof.confidence]]:lm.kind==='fountain'?[['Replica fidelity',fountainReference.confidence]]:[])]){
@@ -150,15 +142,17 @@ export function createCampus(host){
     const y=p.y??(p.target==='towers'?30:4);controls.flyTo(new THREE.Vector3(t.x+p.offset[0],y+p.offset[1],t.z+p.offset[2]),new THREE.Vector3(t.x,y,t.z),fly?{}:{duration:0});requestDraw();
   }
   for(const p of presets){const b=document.createElement('button');b.className='camera-button';b.textContent=p.name;b.onclick=()=>jump(p);$('.campus-presets').append(b);}
+  const civilBlock={id:'osm-125224209',name:'Civil Engineering Block',offset:[-28,34,72]};
   // Named surroundings are framed by their own size; main landmarks have set views.
   function goTo(id){
     const e=entries.get(id);if(!e)return;inspect(id);
     if(id==='fountain')jump(presets.find(p=>p.target==='fountain'));
     else if(architecturalProfiles[id]?.view)jump({target:id,...architecturalProfiles[id].view});
+    else if(id===civilBlock.id)jump({target:id,offset:civilBlock.offset});
     else if(e.confidence==='context'){const h=e.lm.height||12,d=Math.max(48,h*1.5);jump({target:id,offset:[d*.62,d*.7+h*.4,d*.85]});}
     else jump({target:id,offset:[100,95,110]});
   }
-  for(const lm of [...landmarks,...Object.values(entranceProfiles)]){const b=document.createElement('button');b.className='camera-button';b.textContent=lm.name;b.onclick=()=>goTo(lm.id);$('.campus-list').append(b);listButtons.set(lm.id,b);}
+  for(const lm of [...landmarks,civilBlock,...Object.values(entranceProfiles)]){const b=document.createElement('button');b.className='camera-button';b.textContent=lm.name;b.onclick=()=>goTo(lm.id);$('.campus-list').append(b);listButtons.set(lm.id,b);}
   function build(elements=spatialSnapshot.elements){
     clearGroup(buildings);clearGroup(roads);clearGroup(foliage);clearGroup(landscape);clearGroup(life);clearGroup(underground);entries.clear();labels.length=0;labelPane.replaceChildren();
     const landmarkIds=new Set(landmarks.flatMap(l=>l.ways));
@@ -195,7 +189,7 @@ export function createCampus(host){
       }else if(architecture[lm.id]){
         // The mapped volume stays for picking and outlines; the model replaces it visually.
         // Alternative seven-bay study of the Administration Block: src/campus-administration.js.
-        mesh.visible=false;mesh.castShadow=false;feature=addArchitecture(buildings,pts,lm,surfaces);
+        mesh.visible=false;mesh.castShadow=false;feature=addArchitecture(buildings,pts,{...lm,neighbours:neighbourRings(source.id,pts)},surfaces);
       }else if(lm.height){addCampusRoof(buildings,pts,lm,surfaces);decorateBuilding(buildings,pts,lm,surfaces);}
       if(lm.kind==='fountain')feature=addFountain(buildings,center,surfaces);
       else if(lm.id==='court'){addTurf(foliage,pts);}
@@ -231,7 +225,7 @@ export function createCampus(host){
       if(kind||custom||named||isRoof){buildings.add(mesh);}else{
         geo.translate(0,mesh.position.y,0);unnamed.push(geo);
       }
-      if(kind){mesh.visible=false;mesh.castShadow=false;addArchitecture(buildings,pts,{id:'osm-'+el.id,model:kind,height},surfaces);}
+      if(kind){mesh.visible=false;mesh.castShadow=false;addArchitecture(buildings,pts,{id:'osm-'+el.id,model:kind,height,neighbours:neighbourRings(el.id,pts)},surfaces);}
       else if(custom){
         mesh.visible=false;mesh.castShadow=false;
         if(el.id===79689255)addChapel(buildings,pts,height);
@@ -257,6 +251,7 @@ export function createCampus(host){
     else contextMat.dispose();
     for(const e of entries.values())if(e.source.type==='way'&&e.lm.height&&e.confidence!=='context'&&isRing(e.source))obstacles.push(ringPoints(e.source));
     const hasDetailedBridge=resolveEntrance('university-bridge',elements);
+    if(hasDetailedBridge)obstacles.push(footbridgeRing(hasDetailedBridge.layout));
     const plan=publicRealmPlan(elements,hasDetailedBridge?customBridgeWays:new Set());
     const realm=addPublicRealm({roads,foliage,landscape},plan,surfaces,obstacles,elements);
     addBelowGradeOverlay(underground,plan);
@@ -274,12 +269,12 @@ export function createCampus(host){
       outline.material.depthTest=false;outline.material.transparent=true;outline.material.opacity=.75;outline.visible=false;outline.renderOrder=10;parent.add(outline);
       const mesh=feature.children.find(o=>o.isMesh);
       entries.set(profile.id,{lm:profile,mesh,feature,outline,center:r.center,source:r.source,confidence:r.confidence,isRoadFeature});
-      addLabel(profile.short,r.center.x,isRoadFeature?7.0:6.8,r.center.z,()=>inspect(profile.id),isRoadFeature);
+      addLabel(profile.short,r.center.x,isRoadFeature?10.2:6.8,r.center.z,()=>inspect(profile.id),isRoadFeature);
     }
     for(const [name,{mid,height}] of realm.names)if(corridors.includes(name))addLabel(name==='University Way Round About'?'University Way roundabout':name,mid.x,height,mid.z,null);
     // Only mapped tree points are used. Their sizes and leaf details are stylized.
     const treePoints=elements.filter(e=>e.type==='node'&&e.tags?.natural==='tree'&&Number.isFinite(e.lon)&&Number.isFinite(e.lat)).map(e=>projectPoint(e.lon,e.lat));
-    if(treePoints.length)addTrees(foliage,treePoints.filter(p=>!civilForecourt(p)));
+    if(treePoints.length)addTrees(foliage,treePoints.filter(p=>!civilForecourt(p)&&!(hasDetailedBridge&&pointInPolygon(p,footbridgeRing(hasDetailedBridge.layout,1.2)))));
     // Royal palms visible in the university's photographs; positions read from them.
     buildPalms(foliage,[{x:-26.5,z:18.5,h:14},{x:-6.2,z:-35,h:14},{x:63.5,z:-7,h:15},{x:73,z:-9.5,h:11},...treePoints.filter(civilForecourt).map((p,i)=>({...p,h:4.6+i%3*.7}))]);
     // Additional canopies only within mapped woodland/tree rows, avoiding
@@ -316,7 +311,8 @@ export function createCampus(host){
     const court=entries.get('court')?.center||{x:0,z:0},solid=p=>obstacles.some(o=>pointInPolygon(p,o)),fountain=entries.get('fountain')?.center;
     const spots=[[-14,8,4],[10,-12,3],[22,14,5],[-24,-16,3],[2,24,2],[-4,-26,4]].map(([x,z,n])=>({x:court.x+x,z:court.z+z,n}));if(fountain)spots.push({x:fountain.x-7,z:fountain.z+6,n:3},{x:fountain.x+8,z:fountain.z+3,n:2});
     const drive=[...lanes,...others];
-    traffic.setPeople(paths.filter(r=>r.e.tags.highway!=='steps').map(r=>({route:r.route,width:r.width})),190,{gatherings:spots.filter(p=>!solid(p)),blocked:solid,onRoad:p=>drive.some(r=>r.width>=5&&distanceToRoute(p,r.route)<r.width/2)});
+    const deck=hasDetailedBridge?[footbridgeWalk(hasDetailedBridge.layout)]:[];
+    traffic.setPeople([...deck,...paths.filter(r=>r.e.tags.highway!=='steps').map(r=>({route:r.route,width:r.width}))],200,{gatherings:spots.filter(p=>!solid(p)),blocked:solid,onRoad:p=>drive.some(r=>r.width>=5&&distanceToRoute(p,r.route)<r.width/2)});
     $('.campus-source').textContent='OSM snapshot · '+spatialSnapshot.metadata.extracted;
     $('.campus-source').dataset.mode='snapshot';
     $('.campus-confidence').textContent=`${mapped} mapped landmark outlines, ${inferred} unnamed candidate outlines, ${points} mapped fountain point (identity inferred). ${contextCount} context outlines/parts, ${seenRoads.size}/${corridors.length} named corridors, ${roadCount} mapped road ways, ${pathCount} pedestrian ways, ${plan.benches.length} mapped seats, ${plan.hedges.length} hedges, ${plan.roofs.length} roof/carport outlines, ${plan.barriers.length} kerb/fence/wall ways and ${treePoints.length} mapped trees. Below-grade paths are not drawn at street level. Road widths, deck heights, furniture dimensions and undocumented façades are estimates. Gate is driveway-anchored (inferred); pedestrian bridge follows the mapped route. Offline snapshot; no live map request required.`;
