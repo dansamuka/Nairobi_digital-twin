@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { EarthControls } from './earth-controls.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -7,7 +7,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { createEnvironment } from './environment.js';
 import { enhance } from './realism.js';
 
-export function createScene(host) {
+export function createScene(host, options = {}) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', alpha: false });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
   renderer.setSize(Math.max(1, host.clientWidth), Math.max(1, host.clientHeight), false);
@@ -18,7 +18,7 @@ export function createScene(host) {
   host.appendChild(renderer.domElement);
   const scene = new THREE.Scene(); scene.background = new THREE.Color(0xb9c8d1); scene.fog = new THREE.FogExp2(0xb9c8d1, 0.00018);
   const camera = new THREE.PerspectiveCamera(48, Math.max(1, host.clientWidth) / Math.max(1, host.clientHeight), 0.4, 30000); camera.position.set(-900, 680, 1200);
-  const controls = new OrbitControls(camera, renderer.domElement); controls.enableDamping = true; controls.dampingFactor = 0.06; controls.target.set(0, 35, 0); controls.maxDistance = 9000; controls.minDistance = 8; controls.maxPolarAngle = Math.PI * 0.495;
+  const controls = new EarthControls(camera, host, { ...options, bounds: { x: 0, z: 400, radius: 3600 } }); controls.target.set(0, 35, 0); controls.maxDistance = 7000; controls.minDistance = 12; controls.maxPolarAngle = Math.PI * .6;
   const environment = createEnvironment(scene, renderer);
   const groundMat = enhance(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.96, metalness: 0.0 }), 'ground', { amount: .85 });
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(24000, 24000), groundMat); ground.rotation.x = -Math.PI / 2; ground.position.y = -0.5; ground.receiveShadow = true; scene.add(ground);

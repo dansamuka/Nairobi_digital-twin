@@ -26,7 +26,7 @@ Other buildings are interpretive campus-style architecture, except where specifi
 - **Surfaces** (`src/realism.js`): rain streaks, red-soil splash, worn turf and patched asphalt are computed in world space, so textures no longer visibly repeat. Window panes vary in tint and some have curtains drawn.
 - **Trees**: 166 mapped OSM points plus clearly identified illustrative canopies within mapped wooded areas and tree rows. Branches, leaf cards, crown shape and species are illustrative.
 - **Neighbouring buildings**: 492 mapped outlines/parts; source-tagged heights, building levels, roof forms and colours are used when available. Undocumented facade/window details remain illustrative; selected surrounding landmarks have photo-referenced forms.
-- **Vehicles and people** (`src/campus-life.js`): generated along mapped roads, parking areas and footways. They are not counts or observations, and one layer switch hides them.
+- **Vehicles and people** (`src/campus-life.js`, `src/traffic-model.js`, `src/people.js`): generated along mapped roads, parking areas and footways. They are not counts or observations, and one layer switch hides them.
 - **Sun direction**: morning light now comes from the east and golden hour from the west; the two were reversed. The three light settings remain representative, not computed for a date.
 - **Clean view** hides panels and labels.
 

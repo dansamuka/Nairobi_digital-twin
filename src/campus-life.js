@@ -1,5 +1,5 @@
 // Illustrative occupancy for the campus: vehicles in mapped lanes and mapped
-// parking areas, people on mapped footways, and turf blades on the Great Court.
+// parking areas, and turf blades on the Great Court. People: src/people.js.
 // Positions along each mapped feature are generated, not observed counts.
 import * as THREE from 'three';
 import {enhance,seededRandom,vehicleGeometry,vehicleMaterial,vehicleColors} from './realism.js';
@@ -59,29 +59,7 @@ export function addCampusLife(group,{roads=[],service=[],paths,parking,obstacles
   place(group,vehicleGeometry('matatu'),paint,vans.map(p=>({...p,y:.155,c:random()<.72?0xecebe6:colour()})),'illustrative matatus');
   // Yellow bay lines beside the parked rows, as seen in the campus aerial.
   place(group,new THREE.BoxGeometry(.09,.012,4.7),enhance(new THREE.MeshStandardMaterial({color:0xd9ab2c,roughness:.9})),parked.map(p=>({x:p.x+Math.cos(p.angle)*1.32,y:.075,z:p.z-Math.sin(p.angle)*1.32,angle:p.angle})),'parking bay lines');
-  const people=[];
-  for(const {route} of paths){
-    for(let i=1;i<route.length;i++){
-      const a=route[i-1],b=route[i],len=Math.hypot(b.x-a.x,b.z-a.z);
-      for(let t=random()*30;t<len;t+=9+random()*46){
-        const side=(random()-.5)*1.1,ux=(b.x-a.x)/len,uz=(b.z-a.z)/len,angle=Math.atan2(ux,uz)+(random()<.5?Math.PI:0),x=a.x+ux*t+uz*side,z=a.z+uz*t-ux*side;
-        if(obstacles.some(o=>insidePolygon({x,z},o)))continue;
-        people.push({x,z,angle,k:.93+random()*.13});
-        if(random()<.35)people.push({x:x+uz*.75,z:z-ux*.75,angle,k:.93+random()*.13});
-      }
-    }
-  }
-  const cloth=[0x2c3e5a,0xd8d6cf,0x7a2f2b,0x365a3e,0x20242a,0xc4a05a,0x8c96a0,0x5a3a5e,0xe8e4da],trousers=[0x1f2733,0x2f3a4c,0x15171a,0x594c3c,0x3c3f44];
-  const fabric=enhance(new THREE.MeshStandardMaterial({roughness:.92})),pick=list=>list[Math.floor(random()*list.length)];
-  const y=.21,torso=new THREE.CapsuleGeometry(.175,.36,4,10);torso.scale(1.12,1,.72);torso.translate(0,1.14,0);
-  const leg=side=>{const g=new THREE.CapsuleGeometry(.072,.68,3,8);g.rotateX(side*.17);g.translate(side*.082,.45,0);return g;};
-  const arm=side=>{const g=new THREE.CapsuleGeometry(.048,.46,3,8);g.rotateX(-side*.25);g.translate(side*.255,1.10,-side*.06);return g;};
-  const head=new THREE.SphereGeometry(.112,14,10);head.scale(.88,1.12,1);head.translate(0,1.60,.01);
-  const at=(p,c)=>({x:p.x,y,z:p.z,angle:p.angle,s:[p.k,p.k,p.k],c}),shirts=people.map(()=>pick(cloth)),legs=people.map(()=>pick(trousers));
-  place(group,torso,fabric,people.map((p,i)=>at(p,shirts[i])),'illustrative people');
-  for(const side of [-1,1]){place(group,leg(side),fabric,people.map((p,i)=>at(p,legs[i])),'illustrative people');place(group,arm(side),fabric,people.map((p,i)=>at(p,shirts[i])),'illustrative people');}
-  place(group,head,fabric,people.map(p=>at(p,[0x3a2418,0x4a2f20,0x2e1c13][Math.floor(p.k*1000)%3])),'illustrative people');
-  return {parked:cars.length+vans.length,people:people.length};
+  return {parked:cars.length+vans.length};
 }
 export function addTurf(group,points,count=17000){
   const random=seededRandom(53),position=[],normal=[],colour=[];

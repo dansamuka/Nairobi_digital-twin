@@ -62,7 +62,7 @@ const FRAGMENTS = {
     { float a=rFbm(vRW.xz*.16),b=rNoise(vRW.xz*11.),c=rFbm(vRW.xz*.9+5.);
       float patchMask=smoothstep(.63,.66,rNoise(floor(vRW.xz*.19)+2.));
       diffuseColor.rgb*=(.80+.42*a)*(.86+.22*b)*mix(1.,.80,patchMask*.5);
-      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.20,.135,.095),smoothstep(.60,.82,c)*.22);
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.20,.135,.095),smoothstep(.66,.86,c)*.09);
     }`,
   // City ribbons carry (metres across, metres along) in uv and width in aWidth.
   road: /* glsl */`

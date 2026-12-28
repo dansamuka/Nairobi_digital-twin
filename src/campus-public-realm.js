@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {clippedRoutes,isRing,ringPoints,roadWidth,projectPoint,pointInPolygon} from './campus-spatial.js';
 import {enhance} from './realism.js';
+import {roadDetails,roundRoute,strip,kerbStrip,cornerSurface,mapUV} from './junctions.js';
 
 const pathTypes=new Set(['footway','path','steps','pedestrian','cycleway']);
 export const isPedestrian=e=>pathTypes.has(e.tags.highway);
@@ -57,6 +58,10 @@ function offsetRoute(route,offset){
     const a=route[closed&&i===0?route.length-2:Math.max(0,i-1)],b=route[closed&&i===route.length-1?1:Math.min(route.length-1,i+1)],d=Math.hypot(b.x-a.x,b.z-a.z)||1;
     return {x:p.x+(b.z-a.z)/d*offset,z:p.z-(b.x-a.x)/d*offset,y:p.y};
   });
+}
+function resample(route,step){
+  const n=Math.max(2,Math.ceil(length(route)/step)),total=length(route);
+  return Array.from({length:n+1},(_,i)=>atDistance(route,Math.min(total-.001,total*i/n))).filter(Boolean).map(({x,z})=>({x,z}));
 }
 // Continuous mitered deck surface. Join vertices exactly at each OSM bend,
 // rather than a row of overlapping boxes/cylinders; bevel sharp mitres.
@@ -132,12 +137,27 @@ export function roundaboutRing(elements){
   return equal(ring[0],ring.at(-1))?ring.slice(0,-1).map(([lon,lat])=>projectPoint(lon,lat)):[];
 }
 export function addPublicRealm({roads,foliage,landscape},plan,surfaces,obstacles,elements){
-  const asphalt=[],paved=[],dirt=[],deck=[],kerb=[],railing=[],paint=[],posts=[],pier=[],benchStone=[],benchWood=[],benchSteel=[],hedge=[],hulls=[],curbs=[],fences=[],walls=[],fencePosts=[];
+  const asphalt=[],paved=[],dirt=[],deck=[],kerb=[],railing=[],paint=[],posts=[],pier=[],benchStone=[],benchWood=[],benchSteel=[],hedge=[],hulls=[],curbs=[],stoneKerbs=[],fences=[],walls=[],fencePosts=[];
   const groundRoads=plan.routes.filter(r=>r.level==='ground'&&!r.path),surfacePaths=plan.routes.filter(r=>r.level==='ground'&&r.path);
   const coverPolys=plan.roofs.filter(isRing).map(ringPoints),names=new Map();
   const ring=roundaboutRing(elements);
+  // Ground roads are drawn together, so corners, kerbs and paint agree at junctions.
+  const detail=roadDetails(groundRoads.map(({e,route,width})=>{const t=e.tags,painted=width>=5&&!!(t.lanes||t.junction==='roundabout');return {route,width,painted,kerb:width>=5&&!!t.name,lanes:Number(t.lanes)||(painted?2:1),oneway:t.oneway==='yes'||t.junction==='roundabout',name:t.name||''};}),{obstructed:p=>obstacles.some(o=>pointInPolygon(p,o))});
+  for(const {route,width} of detail.roads)asphalt.push(mapUV(ribbon(route,width,.16,.06)));
+  asphalt.push(cornerSurface(detail.corners,.16));
+  for(const {line} of detail.edges)kerb.push(strip(line,.11,.181));
+  for(const {line} of detail.kerbs)stoneKerbs.push(kerbStrip(line,.04,.25));
+  for(const d of detail.dashes)paint.push(item(d,.176,[.12,.012,d.length],d.angle));
+  for(const d of detail.stops)paint.push(item(d,.176,[d.length,.012,.34],d.angle));
+  // Zebra stripes at the crossings on the map.
+  for(const n of plan.crossings){
+    const q=projectPoint(n.lon,n.lat);let best=null,near=2.5;
+    for(const r of detail.roads)for(let i=1;i<r.route.length;i++){const d=distanceToRoute(q,[r.route[i-1],r.route[i]]);if(d<near){near=d;best={r,a:r.route[i-1],b:r.route[i]};}}
+    if(!best)continue;const angle=Math.atan2(best.b.x-best.a.x,best.b.z-best.a.z);
+    for(let o=-best.r.width/2+.7;o<best.r.width/2-.4;o+=1.05)paint.push(item({x:q.x+Math.cos(angle)*o,z:q.z-Math.sin(angle)*o},.178,[.5,.012,3],angle));
+  }
   for(const r of plan.routes){
-    const {e,route,level,path,width}=r,t=e.tags;
+    const {e,route:mapped,level,path,width}=r,t=e.tags,route=level==='elevated'||!path?mapped:roundRoute(mapped,1.5);
     if(level==='below')continue; // tunnel paths are never drawn or populated above ground
     const elevated=level==='elevated',express=isExpressway(e),ramp=t.highway==='motorway_link';
     // Layer is an ordering tag, not a metre measurement. Main viaduct deck
@@ -152,7 +172,7 @@ export function addPublicRealm({roads,foliage,landscape},plan,surfaces,obstacles
     const total=length(route),dist=[0];for(let i=1;i<route.length;i++)dist.push(dist[i-1]+Math.hypot(route[i].x-route[i-1].x,route[i].z-route[i-1].z));
     const elev=i=>elevated?start+(end-start)*dist[i]/(total||1):path?.215:.16;
     const target=path?(t.surface==='ground'||t.surface==='dirt'?dirt:paved):asphalt;
-    if(!(ring.length&&t.name==='University Way Round About'))target.push(ribbon(route,width,elev,elevated?.1:.06));
+    if(path||elevated)target.push(ribbon(route,width,elev,elevated?.1:.06));
     if(elevated){
       deck.push(ribbon(route,width+.45,i=>elev(i)-.1,express?1.10:.35));
       for(const side of [-1,1]){
@@ -167,7 +187,7 @@ export function addPublicRealm({roads,foliage,landscape},plan,surfaces,obstacles
         if(support)pier.push(item(support,h/2,[express?1.65:.45,h,express?1.65:.45],p.angle));
       }
     }
-    if(!path&&width>=5&&(t.lanes||t.junction==='roundabout')){
+    if(elevated&&!path&&width>=5&&(t.lanes||t.junction==='roundabout')){
       const lanes=Number(t.lanes)||2;
       if(lanes>1&&lanes<9){
         for(let j=1;j<lanes;j++){
@@ -188,8 +208,9 @@ export function addPublicRealm({roads,foliage,landscape},plan,surfaces,obstacles
       for(const side of [-1,1]){
         const sideName=side===1?'left':'right',tag=t['sidewalk:'+sideName];
         if(tag==='yes'||(!tag&&['both',sideName,'yes'].includes(t.sidewalk))){
-          const routeSide=offsetRoute(route,side*(width/2+1.03));
-          paved.push(ribbon(routeSide,1.75,.29,.12));
+          // Pavements run alongside and stop where a road crosses them.
+          let run=[];const flush=()=>{if(run.length>1)paved.push(ribbon(run,1.75,.24,.12));run=[];},own=roundRoute(route);
+          for(const p of offsetRoute(resample(own,1.2),side*(width/2+1.06)))if(detail.index.covered(p,-1,-.7))flush();else run.push(p);flush();
         }
       }
     }
@@ -213,9 +234,8 @@ export function addPublicRealm({roads,foliage,landscape},plan,surfaces,obstacles
   // Median island inferred from the mapped roundabout ring, not a circular
   // replacement junction. Its edge/planting width is not surveyed.
   if(ring.length){
-    asphalt.push(ribbon([...ring,ring[0]],6.4,.16,.06));
-    const center={x:ring.reduce((s,p)=>s+p.x,0)/ring.length,z:ring.reduce((s,p)=>s+p.z,0)/ring.length};
-    const inner=ring.map(p=>{const d=Math.hypot(p.x-center.x,p.z-center.z)||1;return {x:p.x+(center.x-p.x)*4.1/d,z:p.z+(center.z-p.z)*4.1/d};});
+    const loop=roundRoute([...ring,ring[0]]).slice(0,-1),center={x:ring.reduce((s,p)=>s+p.x,0)/ring.length,z:ring.reduce((s,p)=>s+p.z,0)/ring.length};
+    const inner=loop.map(p=>{const d=Math.hypot(p.x-center.x,p.z-center.z)||1;return {x:p.x+(center.x-p.x)*3.38/d,z:p.z+(center.z-p.z)*3.38/d};});
     const g=poly(inner,.15);g.translate(0,.025,0);hulls.push(g);
   }
   for(const e of plan.hedges){
@@ -256,6 +276,7 @@ export function addPublicRealm({roads,foliage,landscape},plan,surfaces,obstacles
   box(roads,paint,0xeee2c7,'Lane separators inferred from tagged lane counts',false);
   box(roads,pier,0xc6c0b4,'Illustrative viaduct piers');
   box(roads,posts,0xb6b2a6,'Illustrative covered-walkway posts');
+  batch(roads,stoneKerbs,surfaces.base('ivory',{color:0xb9b4a8}),'Illustrative road kerbs');
   batch(roads,curbs,surfaces.base('ivory'),'Mapped kerb alignments');
   batch(landscape,walls,surfaces.base('stone'),'Mapped wall alignments',true);
   batch(landscape,fences,new THREE.MeshStandardMaterial({color:0x525a52,roughness:.8}),'Mapped fence alignments',true);
@@ -265,7 +286,7 @@ export function addPublicRealm({roads,foliage,landscape},plan,surfaces,obstacles
   box(landscape,benchStone,0xb3a798,'Mapped bench locations · concrete approximation');
   box(landscape,benchWood,0x765236,'Mapped wooden bench');
   box(landscape,benchSteel,0x494a42,'Bench supports');
-  return {names,groundRoads,surfacePaths};
+  return {names,groundRoads,surfacePaths,detail};
 }
 
 export function addBelowGradeOverlay(group,plan){

@@ -69,6 +69,20 @@ npm run build
 
 The app attempts live OpenStreetMap/Overpass geometry first. If public Overpass endpoints are rate-limited or unreachable, it visibly switches to a deterministic fallback rather than presenting fallback geometry as sourced OSM data.
 
+## Moving around
+
+| | Mouse and keyboard | Touch |
+|---|---|---|
+| Move across the ground | Drag, arrow keys or W A S D | One finger |
+| Zoom to a spot | Scroll, double-click, `+` / `-` | Pinch, double-tap |
+| Turn and tilt | Right-drag, Ctrl-drag or Shift-drag; Q / E; Shift + arrows | Twist; two fingers up or down |
+| North up / straight down / opening view | N / U / R | On-screen buttons |
+| Search every area | `/` | Search box |
+
+All views share `src/earth-controls.js` and `src/earth-hud.js`. Inside buildings, dragging looks around instead.
+
+Road corners, kerbs and paint are drawn by `src/junctions.js`, driving is in `src/traffic-model.js`, and people are in `src/people.js`. Centre lines and footways are mapped; corner radii, give-way lines, traffic and people are illustrative.
+
 ## Technology
 
 - Three.js `0.185.1`
@@ -91,7 +105,7 @@ See:
 
 ## UoN Main Campus
 
-Select **UoN Main Campus** in the top navigation (direct link: `#uon-campus`). The independent, lazy-loaded Three.js scene uses the same WGS84 → UTM 37S convention with a campus-local origin at −1.2797, 36.8165. Orbit/pan/zoom, camera presets for landmarks, roof surveys, the Expressway, roundabout and surroundings, clickable landmarks, layer toggles and lighting are available. Switch to Nairobi CBD to resume the original viewer; the hidden campus scene does not render, and the hidden city animation skips updates.
+Select **UoN Main Campus** in the top navigation (direct link: `#uon-campus`). The independent, lazy-loaded Three.js scene uses the same WGS84 → UTM 37S convention with a campus-local origin at −1.2797, 36.8165. Search, fly-to viewpoints for landmarks, roof surveys, the Expressway, roundabout and surroundings, clickable landmarks, layer toggles and lighting are available. Switch to Nairobi CBD to resume the original viewer; the hidden campus scene does not render, and the hidden city animation skips updates.
 
 Campus geometry is **not survey-grade**: the viewer loads a pinned, offline OpenStreetMap extract, including 492 additional building outlines/parts in the campus and immediately adjoining blocks, mapped pedestrian routes and benches, University Way roundabout and the grade-separated Nairobi Expressway. No invented building outlines are substituted for missing map data. Source IDs, height/roof evidence and estimated details are distinguished in the inspector. Trees, façade details, street furniture dimensions, road cross-sections and unreported heights remain interpretations. See [campus data notes](docs/UON_CAMPUS.md) and [public-realm audit](docs/UON_PUBLIC_REALM.md).
 

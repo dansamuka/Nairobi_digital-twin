@@ -3,10 +3,10 @@
 .campus-interior {
   position: absolute;
   z-index: 11;
-  top: 108px;
+  top: 14px;
   left: 18px;
   width: min(315px, 30vw);
-  max-height: calc(100% - 128px);
+  max-height: calc(100% - 60px);
   padding: 15px;
   overflow: auto;
   border-radius: 17px;
@@ -21,7 +21,11 @@
 .interior-open .campus-inspector,
 .interior-open .campus-shell .campus-source,
 .interior-open .campus-shell .clean-toggle,
-.interior-open .campus-mobile,
+.interior-open .topbar,
+.interior-open .nav-compass,
+.interior-open .nav-tilt,
+.interior-open .nav-home,
+.interior-open .earth-readout,
 .interior-open .footer-note { display: none !important; }
 
 @media (max-width: 780px) {

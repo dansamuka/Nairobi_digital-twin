@@ -9,6 +9,7 @@ export const mhcOrigin={lat:-1.2065,lon:36.7950};
 export const osmSnapshot=osm,siteLayout=site;
 const projection=createProjection(mhcOrigin);
 export const project=([lon,lat])=>projection.project(lon,lat);
+export const unproject=(x,z)=>projection.unproject(x,z);
 const many=o=>Object.fromEntries(Object.entries(o).map(([k,v])=>[k,v.map(project)]));
 export const polygons=many(site.polygons),lines=many(site.lines),points=many(site.points);
 /** Fit an oriented rectangle: local +X follows the first edge, local +Z the second. */
@@ -55,7 +56,7 @@ export function drivenRoads(){
   const out=[];
   for(const e of osmSnapshot.elements){
     if(e.type!=='way'||!e.tags?.highway||e.tags.tunnel==='yes')continue;const spec=roadSpec(e);if(spec.path||!spec.lanes)continue;
-    const add=route=>{if(route.length>1)out.push({route,width:spec.width,oneway:spec.oneway,name:e.tags.name,ring:e.tags.junction==='roundabout',speed:e.tags.name==='Northern Bypass'?13:8});};
+    const add=route=>{if(route.length>1)out.push({route,width:spec.width,oneway:spec.oneway,lanes:2,name:e.tags.name,ring:e.tags.junction==='roundabout',speed:e.tags.name==='Northern Bypass'?13:8});};
     let run=[];for(const p of wayPoints(e))if(near(p))run.push(p);else{add(run);run=[];}add(run);
   }
   return out;
