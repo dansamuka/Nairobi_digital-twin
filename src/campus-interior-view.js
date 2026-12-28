@@ -39,7 +39,7 @@ export function createInteriorView(host, camera, controls, renderer, {onEnter, o
     } else {
       const w = floor.width;
       controls.target.set(0, .3, 0);
-      camera.position.set(w * .3, w * .76, w * .47);
+      camera.position.set(w * .32, w * .89, w * .52);
     }
     controls.update();
     redraw();

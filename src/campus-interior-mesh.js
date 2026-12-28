@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { campusInteriors } from './campus-interior-data.js';
 import { isRing, ringPoints, spatialSnapshot } from './campus-spatial.js';
 
@@ -28,7 +29,7 @@ export function interiorEnvelope(id, kind) {
     const {x, z} = sub(point, origin);
     return P(x * u + z * v, z * u - x * v);
   });
-  return {ring, envelope, north: P(-v, -u)};
+  return {ring, envelope};
 }
 
 function contains(ring, {x, z}) {
@@ -85,14 +86,16 @@ function tileTexture() {
 class FloorMesh {
   constructor(ring, eye) {
     this.ring = ring;
-    this.eye = eye;
     this.root = new THREE.Group();
     this.enclosure = new THREE.Group();
     this.enclosure.visible = eye;
     this.root.add(this.enclosure);
     this.materials = new Map();
     this.batches = new Map();
-    this.geometries = {box: new THREE.BoxGeometry(1, 1, 1), round: new THREE.CylinderGeometry(.5, .5, 1, 18)};
+    this.geometries = {
+      box: new THREE.BoxGeometry(1, 1, 1), round: new THREE.CylinderGeometry(.5, .5, 1, 18),
+      cushion: new RoundedBoxGeometry(1, 1, 1, 1, .17),
+    };
   }
 
   material(key) {
@@ -129,6 +132,15 @@ class FloorMesh {
   mesh(key, geometry, overhead = false) {
     const mesh = new THREE.Mesh(geometry, this.material(key));
     (overhead ? this.enclosure : this.root).add(mesh);
+  }
+
+  beam(key, from, to, h, d, overhead) {
+    const a = new THREE.Vector3(...from), b = new THREE.Vector3(...to), direction = b.clone().sub(a);
+    const geometry = new THREE.BoxGeometry(direction.length(), h, d);
+    geometry.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(1, 0, 0), direction.normalize()));
+    a.lerp(b, .5);
+    geometry.translate(a.x, a.y, a.z);
+    this.mesh(key, geometry, overhead);
   }
 
   slab(key, ring, y, depth, holes = [], overhead = false) {
@@ -195,11 +207,16 @@ function perimeter(m, {height = 3.35, rail = .6, frame = 'steel', glazing = true
 function chair(m, x, z, {y = 0, color = 'dark', facing = 0, theatre = false} = {}) {
   const scale = theatre ? .53 : .43;
   const offset = theatre ? .22 : .17;
-  m.box(color, x, y + .44, z, scale, .105, .43, facing);
-  m.box(color, x + Math.sin(facing) * offset, y + .69, z + Math.cos(facing) * offset, scale, .48, .11, facing);
-  m.box('black', x, y + .23, z, .38, .39, .34, facing);
-  if (theatre) for (const s of [-1, 1]) {
-    m.box('black', x + Math.cos(facing) * s * .272, y + .54, z - Math.sin(facing) * s * .272, .068, .095, .49, facing);
+  const shape = theatre ? 'cushion' : 'box';
+  m.part(color, [x, y + .44, z], [scale, .105, .43], facing, false, shape);
+  m.part(color, [x + Math.sin(facing) * offset, y + .69, z + Math.cos(facing) * offset], [scale, .48, .11], facing, false, shape);
+  if (theatre) {
+    m.box('black', x, y + .205, z, .13, .41, .125, facing);
+    for (const side of [-1, 1]) m.box('black', x + Math.cos(facing) * side * .272, y + .54, z - Math.sin(facing) * side * .272, .068, .095, .49, facing);
+  } else {
+    for (const dx of [-.17, .17]) for (const dz of [-.16, .16]) {
+      m.box('black', x + dx * Math.cos(facing) + dz * Math.sin(facing), y + .2, z - dx * Math.sin(facing) + dz * Math.cos(facing), .045, .4, .045, facing);
+    }
   }
 }
 
@@ -286,13 +303,19 @@ function stair(m, x, z, y, rise, overhead) {
     m.edge('ivory', landing[i], next(landing, i), y + half + .39, .8, .15, overhead);
     m.edge('walnut', landing[i], next(landing, i), y + half + .81, .10, .18, overhead);
   }
-  for (let side = 0; side < 2; side++) for (let i = 0; i < steps; i++) {
-    const floor = y + (side * steps + i + 1) * half / steps;
-    const end = z - (side ? i : steps - i - 1) * run;
-    const px = x + (side ? 1.27 : -1.27);
-    m.box('concrete', px, floor - .12, end - .11, 2.33, .24, .56, 0, overhead);
-    m.box('walnut', px, floor + .005, end + .16, 2.31, .024, .048, 0, overhead);
-    if (i % 3 === 0) m.box('redFrame', px + (side ? 1.08 : -1.08), floor + .45, end, .052, .91, .052, 0, overhead);
+  for (let side = 0; side < 2; side++) {
+    const px = x + (side ? 1.27 : -1.27), rail = px + (side ? 1.08 : -1.08);
+    const lowZ = z - (side ? 0 : steps - 1) * run, highZ = z - (side ? steps - 1 : 0) * run;
+    const low = y + side * half + half / steps, high = y + (side + 1) * half;
+    m.beam('concrete', [px, low - .18, lowZ], [px, high - .18, highZ], .24, 1.8, overhead);
+    m.beam('walnut', [rail, low + .87, lowZ], [rail, high + .87, highZ], .073, .095, overhead);
+    for (let i = 0; i < steps; i++) {
+      const floor = y + (side * steps + i + 1) * half / steps;
+      const end = z - (side ? i : steps - i - 1) * run;
+      m.box('concrete', px, floor - .12, end - .11, 2.33, .24, .56, 0, overhead);
+      m.box('walnut', px, floor + .005, end + .16, 2.31, .024, .048, 0, overhead);
+      if (i % 3 === 0) m.box('redFrame', rail, floor + .45, end, .052, .91, .052, 0, overhead);
+    }
   }
   m.round('ivory', x, y + half * .5, z + .9, .64, half, overhead);
 }
@@ -383,7 +406,8 @@ function buildLibrary(m, level) {
       chair(m, x, 22.3, {facing: Math.PI});
     }
     for (const x of [17.8, 22, 26.2]) table(m, x, 8.7, 2.6, 1.45, {dividers: true, computers: true});
-    for (const x of [8, 12.1]) table(m, x, 6.3, 2.7, 1.34, {dividers: true});
+    partition(m, 10.7, 8.4, 13, 9.5, true);
+    for (const x of [6.3, 10.6, 14.9]) for (const z of [5.7, 9.7]) table(m, x, z, 2.65, 1.40, {dividers: true});
     for (const x of [60.7, 65]) {
       m.box('steel', x, .84, 21.7, .23, 1.68, .48);
       m.box('steel', x, .88, 19.8, .23, 1.76, .4);
@@ -415,6 +439,12 @@ function performanceHall(m, {x, z, seats, width, depth, chandaria = false}) {
     return P(x + Math.cos(angle) * width * .4, front + 2.6 + Math.sin(angle) * (chandaria ? 1.45 : .2));
   })];
   m.slab('timber', stage, .29, .29);
+  if (chandaria) {
+    m.box('carpet', x, .033, front + 4.49, width - .32, .07, 2.9);
+    m.box('walnut', x, 2.24, back + .13, width, 4.48, .25);
+    m.box('walnut', x, 5.47, back + .13, width, 2.0, .25, 0, true);
+    for (const s of [-1, 1]) m.box('walnut', x + s * width / 2, 4.45, z, .22, 3.47, depth, 0, true);
+  }
   m.box(chandaria ? 'walnut' : 'plaster', x, 1.94, front - .12, width, 3.85, .27);
   m.box('white', x, 2.69, front + .04, Math.min(chandaria ? 8 : 5.2, width * .48), 2.2, .1);
   for (const s of [-1, 1]) {
@@ -642,7 +672,7 @@ function buildShaft(m, level) {
 }
 
 export function buildInteriorFloor(id, level, eye = false) {
-  const {ring, envelope, north} = interiorEnvelope(id, level.kind);
+  const {ring, envelope} = interiorEnvelope(id, level.kind);
   const model = new FloorMesh(ring, eye);
   const views = envelope === 'library' ? buildLibrary(model, level) : envelope === 'podium' ? buildPodium(model, level) : buildShaft(model, level);
   const object = model.finish();
@@ -650,7 +680,7 @@ export function buildInteriorFloor(id, level, eye = false) {
   const center = envelopeBounds.getCenter(new THREE.Vector2());
   object.position.set(-center.x, 0, -center.y);
   return {
-    object, north, views, center, width: envelopeBounds.getSize(new THREE.Vector2()).length(),
+    object, views, center, width: envelopeBounds.getSize(new THREE.Vector2()).length(),
     setEye(value) { model.enclosure.visible = value; },
     dispose() { model.dispose(); },
   };

@@ -72,9 +72,9 @@ export function createCampus(host){
     <section class="inspector glass-panel hidden campus-inspector" aria-live="polite"><button class="inspector-close" aria-label="Close landmark details">×</button><div class="eyebrow">LANDMARK INSPECTOR</div><h2></h2><div class="inspector-grid"></div><p></p><div class="campus-links"></div></section>
     <aside class="campus-interior glass-panel" aria-label="Interior explorer" hidden>
       <button class="interior-back camera-button" type="button">Back to campus</button>
-      <label class="control-row"><span>Building</span><select name="interior-building"></select></label>
-      <label class="control-row"><span>Floor</span><select name="interior-floor"></select></label>
-      <label class="control-row"><span>View</span><select name="interior-view"></select></label>
+      <div class="control-row"><span><label for="interior-building">Building</label></span><select id="interior-building" name="interior-building"></select></div>
+      <div class="control-row"><span><label for="interior-floor">Floor</label></span><select id="interior-floor" name="interior-floor"></select></div>
+      <div class="control-row"><span><label for="interior-view">View</label></span><select id="interior-view" name="interior-view"></select></div>
       <details class="interior-sources"><summary>Model accuracy and sources</summary>
         <p class="campus-note interior-detail" aria-live="polite"></p>
         <p class="campus-note">Room dimensions, exact partition positions and furniture placement are approximate.</p>

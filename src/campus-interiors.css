@@ -12,7 +12,6 @@
   border-radius: 17px;
 }
 
-.campus-interior .control-row:last-of-type { margin-bottom: 0; }
 .campus-interior .interior-back { margin-bottom: 14px; }
 .interior-sources { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 10px; }
 .interior-sources summary { font-size: 12px; color: var(--accent); cursor: pointer; }
