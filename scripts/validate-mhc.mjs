@@ -4,6 +4,7 @@ import { osmSnapshot, siteLayout, polygons, lines, rects, rectCorners, project, 
 import { buildCompound, createMhcMaterials, addPalms, palmMaterial } from '../src/mhc-buildings.js';
 import { pitchedRoof } from '../src/mhc-kit.js';
 import { TERRACE, height, groundHeight, walkHeight, drapeGeometry, riserAt, levelAt } from '../src/mhc-terrain.js';
+import { createService, floorLevel } from '../src/mhc-people.js';
 import { insidePolygon } from '../src/campus-life.js';
 import { polygonAreaXZ, centroidXZ } from '../src/geo.js';
 
@@ -49,6 +50,11 @@ for (const [k, r] of Object.entries(rects)) if (k !== 'driveway') for (const q o
 let highest = 0; for (const { route } of drivenRoads()) for (const q of route) highest = Math.max(highest, height(q.x, q.z)); assert(highest < .3, 'moving traffic drives on level ground, highest ' + highest);
 const sheet = drapeGeometry(new THREE.PlaneGeometry(600, 600).rotateX(-Math.PI / 2)), sp = sheet.attributes.position; assert(sp.count < 400000 && Math.max(...Array.from({ length: sp.count }, (_, i) => sp.getY(i))) > TERRACE - .01);
 for (const k of ['granite', 'steel', 'gate', 'plaster']) assert(group.getObjectByName('mhc ' + k), k + ' is modelled'); assert(!group.getObjectByName('mhc step') && !group.getObjectByName('mhc grasspaver'));
+// The service: everyone stands somewhere sensible, and walkers keep to doors and stairs.
+const service = createService(), crew = service.counts; assert(crew.congregation > 700 && crew.congregation < chairs.count && crew.team === 8 && crew.band === 4 && crew.ushers === 8 && crew.walkers > 40);
+for (const cast of service.casts) for (const q of cast.people) { if (q.loop) continue; const h = toLocal(a, q); if (cast.name === 'congregation') assert(Math.abs(h.x) < a.L / 2 && Math.abs(h.z) < a.D / 2 - 2 && !(Math.abs(h.x - entranceAxis) < 8.4 && h.z < -5.9), 'worshipper off the stage and inside'); if (['worship team', 'band'].includes(cast.name)) assert(h.z < -5.9 && h.z > -a.D / 2 + .6 && Math.abs(h.x - entranceAxis) < 8.5 && q.y > TERRACE + 1.1, cast.name + ' on the stage'); }
+for (let i = 0; i < 900; i++) { service.update(.25); if (i % 3) continue; for (const w of service.walkers) { const h = toLocal(a, w.now), d = h.x - entranceAxis, y = floorLevel(w.now.x, w.now.z); assert(Number.isFinite(y) && y > 0 && y < TERRACE + .3); if (Math.abs(h.z - a.D / 2) < .25) assert(Math.abs(d) < .9, 'walker uses the second entrance, off by ' + d); const o = toLocal(p, w.now); if (Math.abs(o.z + .05) < .2) assert(Math.abs(o.x) < .95, 'walker uses the glass doors ' + o.x); if (o.z > 4.5 && o.z < 18.5 && Math.abs(o.x) < 15) assert(Math.abs(o.x) < 5, 'walker stays on the stairs'); } }
+let moving = 0; service.group.traverse(o => { if (o.isInstancedMesh) moving += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3 * o.count; }); assert(moving < 450000, 'moving triangles ' + moving);
 let triangles = 0; group.traverse(o => { if (!o.isMesh) return; const g = o.geometry, v = g.attributes.position; for (let i = 0; i < v.array.length; i++) assert(Number.isFinite(v.array[i]), o.name); triangles += (g.index ? g.index.count : v.count) / 3 * (o.isInstancedMesh ? o.count : 1); });
 assert(triangles > 20000 && triangles < 560000, 'triangle budget ' + triangles);
-console.log(`OK: Mamlaka Hill Ruaka, ${Object.keys(rects).length} structures (worst corner fit ${worst.toFixed(1)} m), ${ways.filter(e => e.tags.building).length} mapped buildings, ${Math.round(triangles / 1000)}k compound triangles, ${chairs.count} seats (${tally[45]} at 45°, ${tally[90]} at 90°), 22 steps`);
+console.log(`OK: Mamlaka Hill Ruaka, ${Object.keys(rects).length} structures (worst corner fit ${worst.toFixed(1)} m), ${ways.filter(e => e.tags.building).length} mapped buildings, ${Math.round(triangles / 1000)}k compound triangles, ${chairs.count} seats (${tally[45]} at 45°, ${tally[90]} at 90°), 22 steps, ${crew.congregation} worshippers, ${crew.walkers} walkers, ${Math.round(moving / 1000)}k moving triangles`);

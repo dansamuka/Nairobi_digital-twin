@@ -10,6 +10,7 @@ import { addCampusLife, addTurf, insidePolygon, distanceToRoute } from './campus
 import { createTrafficLayer } from './campus-traffic.js';
 import { polygonAreaXZ, centroidXZ } from './geo.js';
 import { buildCompound, createMhcMaterials, addPalms, palmMaterial } from './mhc-buildings.js';
+import { createService } from './mhc-people.js';
 import { TERRACE, height, walkHeight, drape } from './mhc-terrain.js';
 import { osmSnapshot, siteLayout, polygons, lines, points, rects, rectCorners, toWorld, toLocal, landmarks, presets, replacedWays, MALL_WAY, contextHeight, roadSpec, drivenRoads, near, wayPoints, isRing } from './mhc-data.js';
 
@@ -34,7 +35,7 @@ export function createMhc(host) {
       <label class="toggle-row"><input type="checkbox" data-layer="labels" checked> Labels</label>
       <label class="toggle-row"><input type="checkbox" data-layer="foliage" checked> Trees &amp; hedges</label>
       <label class="toggle-row"><input type="checkbox" data-layer="life" checked> Vehicles &amp; people <span class="muted-note">illustrative</span></label>
-      <label class="toggle-row"><input type="checkbox" class="campus-traffic" checked> Moving traffic</label>
+      <label class="toggle-row"><input type="checkbox" class="campus-traffic" checked> Moving traffic &amp; people</label>
       <label class="toggle-row"><input type="checkbox" data-layer="context" checked> Surrounding buildings</label>
       <div class="separator"></div><div class="panel-title">Lighting</div><label class="control-row"><span>Time of day <strong class="campus-time">Early afternoon</strong></span><input aria-label="Lighting time" type="range" min="0" max="2" step="1" value="1" class="campus-light"></label>
       <div class="campus-note">Morning · Early afternoon · Golden Hour (late December sun)</div><div class="separator"></div><div class="panel-title">Data confidence</div><p class="campus-note campus-confidence"></p><p class="campus-note"><a href="https://www.openstreetmap.org/?mlat=-1.20647&amp;mlon=36.79503#map=18/-1.20647/36.79503" target="_blank" rel="noopener noreferrer">Compare on OpenStreetMap</a></p>
@@ -139,8 +140,10 @@ export function createMhc(host) {
 
   // ------------------------------------------------- vehicles and people
   const p = rects.portico, walk = (r, list) => ({ route: list.map(([x, z]) => toWorld(r, x, z)), width: 2 });
-  const strolls = [walk(p, [[-4.4, 2.2], [4.4, 2.2]]), walk(p, [[-2.6, 5], [-2.6, 20]]), walk(p, [[2.8, 20], [2.8, 5]]), walk(rects.auditorium, [[27, 13], [30, 2], [33, -8]]), walk(rects.auditorium, [[28, 8], [34, 6], [40, 0]]), { route: [polygons.deck[0], polygons.deck[14] || polygons.deck[5], polygons.deck[12]], width: 2 }, { route: [polygons.court[0], polygons.court[8], polygons.court[4]], width: 2 }];
+  const strolls = [walk(rects.auditorium, [[27, 13], [30, 2], [33, -8]]), walk(rects.auditorium, [[28, 8], [34, 6], [40, 0]]), { route: [polygons.deck[0], polygons.deck[14] || polygons.deck[5], polygons.deck[12]], width: 2 }, { route: [polygons.court[0], polygons.court[8], polygons.court[4]], width: 2 }];
   addCampusLife(life, { roads: lanes.filter(r => r.route.some(near)), service, paths: [...strolls, ...strolls.slice(0, 5), ...paths], parking: [polygons.carPark, polygons.motorYard, polygons.motorYard2, polygons.mallLot, ...mapped.filter(e => isRing(e) && e.tags.amenity === 'parking').map(e => wayPoints(e).slice(0, -1))], obstacles: [...obstacles, polygons.canopy] });
+  // The service itself: congregation, worship team, band, ushers, comings and goings.
+  const congregation = createService({ few: !!globalThis.matchMedia?.('(pointer: coarse)').matches }); traffic.addActors(congregation);
   traffic.setRoads(drivenRoads(), 70, { y: .157 });
   drape(ground); drape(roads); drape(foliage); drape(life, walkHeight);
   enhanceTree(scene);
@@ -155,7 +158,7 @@ export function createMhc(host) {
   }
   const bypassMid = wayPoints(mapped.find(e => e.id === 231503034)).filter(near); label('Northern Bypass', bypassMid.at(-4)?.x ?? 0, 2, bypassMid.at(-4)?.z ?? 60);
   function label(name, x, y, z, click, id = '') { const el = document.createElement(click ? 'button' : 'span'); el.className = 'campus-label' + (click ? '' : ' road-label'); el.textContent = name; if (click) el.onclick = click; labelPane.append(el); labels.push({ el, x, y, z, id }); }
-  $('.campus-confidence').textContent = `${buildingCount} surrounding building outlines and ${roadCount} roads and paths come from OpenStreetMap. The compound (${Object.keys(siteLayout.rects).length} structures, pool, canopy, lawns and hedges) was digitised by eye from an overhead view, to about 1–2 m. Heights are estimated; the chapel terrace is raised 3.2 m to suit the 22 entrance steps and the wider ground is simplified. Staircase, façade, courtyard and stage finishes follow photos; other finishes, the number of chairs, vehicles and people are illustrative.`;
+  $('.campus-confidence').textContent = `${buildingCount} surrounding building outlines and ${roadCount} roads and paths come from OpenStreetMap. The compound (${Object.keys(siteLayout.rects).length} structures, pool, canopy, lawns and hedges) was digitised by eye from an overhead view, to about 1–2 m. Heights are estimated; the chapel terrace is raised 3.2 m to suit the 22 entrance steps and the wider ground is simplified. Staircase, façade, courtyard and stage finishes follow photos; other finishes, seat numbers and vehicles are illustrative. The people are generic figures: about ${Math.round(congregation.counts.congregation / 10) * 10} worshippers, a worship team, band, ushers and passers-by, not a record of any service.`;
 
   // ------------------------------------------------------- interaction
   function placeLabels() {
@@ -166,7 +169,7 @@ export function createMhc(host) {
     }
   }
   function insideHall() { return camera.position.y < TERRACE + 8 && insidePolygon(camera.position, rectCorners(rects.auditorium, 3.2)); }
-  function draw() { pending = false; if (!active) return; const low = walkHeight(camera.position.x, camera.position.z) + .7; if (camera.position.y < low) { camera.position.y = low; camera.lookAt(controls.target); } view.draw(); }
+  function draw() { pending = false; if (!active) return; const low = walkHeight(camera.position.x, camera.position.z) + .7; if (camera.position.y < low) { camera.position.y = low; camera.lookAt(controls.target); } congregation.watch(camera); view.draw(); }
   function requestDraw() { if (active && !pending) { pending = true; requestAnimationFrame(draw); } }
   function resize() { if (!active) return; const w = Math.max(1, viewport.clientWidth), h = Math.max(1, viewport.clientHeight); camera.aspect = w / h; camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(24.5)) * Math.max(1, 1.45 / camera.aspect))); camera.updateProjectionMatrix(); renderer.setSize(w, h, false); view.setSize(w, h); requestDraw(); }
   window.addEventListener('resize', resize); controls.addEventListener('change', requestDraw);
@@ -204,7 +207,7 @@ export function createMhc(host) {
       ['Golden Hour', [-.90, .30, .26], 0xffb272, 4.4, [.74, .79, .96], 1.7, { turbidity: 5.5, rayleigh: 2.1, mie: .005 }, .92, 1.35]][i];
     const direction = new THREE.Vector3(...dir).normalize(), horizon = skyKit.update(direction, air); scene.environmentIntensity = .42; if (horizon) scene.fog.color.copy(horizon);
     ambient.color.setRGB(...sky); ambient.groundColor.set(0x8c7a5c); ambient.intensity = fill; view.setDaylight({ direction, color: new THREE.Color(color), intensity, sky: new THREE.Color(...sky), skyIntensity });
-    traffic.setLighting(scene, ambient, { direction, color, intensity }); renderer.toneMappingExposure = exposure; $('.campus-time').textContent = name; view.invalidate(); requestDraw();
+    congregation.setLighting({ direction, color, intensity, sky, fill }); traffic.setLighting(scene, ambient, { direction, color, intensity }); renderer.toneMappingExposure = exposure; $('.campus-time').textContent = name; view.invalidate(); requestDraw();
   }
   traffic.bindToggle($('.campus-traffic'));
   $('.campus-light').oninput = e => lighting(Number(e.target.value));

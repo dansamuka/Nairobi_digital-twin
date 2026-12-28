@@ -197,13 +197,13 @@ export function createTrafficLayer({isActive}){
   const scene=new THREE.Scene(),sun=new THREE.DirectionalLight(0xffffff,3),sky=new THREE.HemisphereLight(0xffffff,0x8c7a5c,1),media=q=>!!globalThis.matchMedia?.(q).matches;
   scene.add(sun,sky);
   const coarse=media('(pointer: coarse)'),direction=new THREE.Vector3(.3,.8,-.3);
-  let traffic=null,view=null,moves=!media('(prefers-reduced-motion: reduce)'),frame=0,last=0;
+  const actors=[];let traffic=null,view=null,moves=!media('(prefers-reduced-motion: reduce)'),frame=0,last=0;
   const running=()=>isActive()&&moves&&scene.visible&&traffic;
   // Up to 60 frames a second, or 30 on phones to save power.
   function tick(now){
     frame=0;if(!running())return;
     frame=requestAnimationFrame(tick);if(now-last<(coarse?31:14))return;
-    const dt=Math.min(.1,(now-last)/1000);last=now;traffic.update(dt);view?.animate();
+    const dt=Math.min(.1,(now-last)/1000);last=now;traffic.update(dt);for(const a of actors)a.update(dt);view?.animate();
   }
   const layer={
     scene,
@@ -215,6 +215,8 @@ export function createTrafficLayer({isActive}){
       traffic=roads.length?createTraffic(roads,{limit:coarse?Math.round(limit*.68):limit,...options}):null;
       if(traffic){traffic.setSun(direction);scene.add(traffic.group);}layer.run();
     },
+    /** Other moving things drawn with the traffic: {group, update(dt)}. */
+    addActors(a){actors.push(a);scene.add(a.group);},
     setVisible(value){scene.visible=value;layer.run();},
     bindToggle(input){input.checked=moves;input.onchange=()=>{moves=input.checked;layer.run();};},
     setLighting(source,ambient,{direction:d,color,intensity}){

@@ -64,7 +64,7 @@ export function drivenRoads(){
 }
 const church='https://mamlakahillchapelruaka.org/',facade=church+'wp-content/uploads/2026/10/youth-1.jpg',court=church+'wp-content/uploads/2026/12/55617766689_29e0bf95e4_o-scaled.jpg';
 export const landmarks=[
-  {id:'auditorium',name:'Main auditorium',short:'Main auditorium',rect:'auditorium',h:9,use:'Sunday services at 9 am and 12 noon',position:'Digitised from overhead view',photo:'Front, side glazing and stage seen in church photos',notes:'White clear-span hall, about 50 by 28 m in plan. The stage, screens, trusses, curtains and glazed walls follow church photographs. The stage stands against the wall straight ahead of the main entrance, with the pool behind it. Seats at the sides turn 45° towards the stage and those by the far edges turn 90°. The number of rows, the aisles and exact spacing are indicative.',refs:[['Façade photograph',facade],['Stage photograph',church+'wp-content/uploads/2026/10/LADIES.jpg']]},
+  {id:'auditorium',name:'Main auditorium',short:'Main auditorium',rect:'auditorium',h:9,use:'Sunday services at 9 am and 12 noon',position:'Digitised from overhead view',photo:'Front, side glazing and stage seen in church photos',notes:'White clear-span hall, about 50 by 28 m in plan. The stage, screens, cross, truss, drapes, side wall and chairs follow church photographs. The people are generic figures showing a Sunday service. The stage stands against the wall straight ahead of the main entrance, with the pool behind it. Seats at the sides turn 45° towards the stage and those by the far edges turn 90°. The number of rows, the aisles and exact spacing are indicative.',refs:[['Façade photograph',facade],['Stage photograph',church+'wp-content/uploads/2026/10/LADIES.jpg']]},
   {id:'entrance',name:'Front entrance',short:'Entrance',rect:'portico',h:6.4,use:'Main way into the auditorium',position:'Digitised from overhead view',photo:'Staircase, gates and façade seen in photos',notes:'Twenty-two granite steps, with a landing halfway, climb from the road to a buff stone portico with a white sign panel and folding laser-cut gates. Behind the glass doors a corridor runs the full length of the hall, and a second entrance leads into the sanctuary. The step count and corridor were given by the site owner; step sizes and the resulting rise of about 3.3 m are estimates. The sign uses a neutral typeface and leaves out the church’s emblem.',refs:[['Façade photograph',facade]]},
   {id:'canopy',name:'Tensile canopy',short:'Canopy',poly:'canopy',h:7,use:'Shaded space between the auditorium, pool and gardens',position:'Digitised from overhead view',photo:'Overhead view only',notes:'White two-peak membrane. The outline is digitised; peak heights and pole positions are estimated.',refs:[]},
   {id:'pool',name:'Pool terrace',short:'Pool',poly:'pool',h:.6,use:'Swimming pool and paved terrace',position:'Digitised from overhead view',photo:'Overhead view only',notes:'The figure-of-eight pool, small splash pool, terrace and three poolside roofs follow the overhead view. Furniture is indicative.',refs:[]},
@@ -80,7 +80,9 @@ export const presets=[
   {name:'Garden courtyard',at:'gardenMain',target:[4,2,-10],eye:[-13,3.2,7]},
   {name:'Pool & canopy',at:'pool',target:[6,1.6,6],eye:[-19,8,-16]},
   {name:'Entrance corridor',on:'auditorium',target:[4,1.55,15.7],eye:[-17,1.9,16.6],inside:true},
-  {name:'Inside the auditorium',on:'auditorium',target:[-.4,2.3,-12],eye:[1.6,3.5,13.6],inside:true},
+  {name:'Ushers at the doors',on:'auditorium',target:[-.9,1.45,14.2],eye:[-4.6,1.95,17.0],inside:true},
+  {name:'Sunday worship',on:'auditorium',target:[-.4,2.5,-12],eye:[1.8,3.3,13.3],inside:true},
+  {name:'Worship team & band',on:'auditorium',target:[.6,2.0,-10.2],eye:[-9.6,2.9,-3.4],inside:true},
   {name:'From Northern Bypass',target:[-62,3,-6],eye:[-128,13,66]},
   {name:'Towards Two Rivers',target:[10,0,130],eye:[-75,88,-175]}
 ];
