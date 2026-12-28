@@ -198,8 +198,8 @@ export function facadeMaterial(options = {}) {
   return enhance(new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: .9 }), 'facade', { attributes: true, ...options });
 }
 /** Attach the per-building seed, roof height and wall colour used by the facade shader. */
-export function tagBuilding(geometry, id, height, color) {
-  const n = geometry.attributes.position.count, seed = buildingSeed(id), c = color || wallColor(seed);
+export function tagBuilding(geometry, id, height, color, roofSeed) {
+  const n = geometry.attributes.position.count, seed = roofSeed ?? buildingSeed(id), c = color || wallColor(seed);
   const info = new Float32Array(n * 3), col = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) { info[i * 3] = seed; info[i * 3 + 1] = height; col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b; }
   geometry.setAttribute('aBld', new THREE.BufferAttribute(info, 3));
@@ -332,6 +332,28 @@ export function buildTrees(group, points, { seed = 427, cards = 240, scale = 1 }
   for (const m of [trunk, core, leaf]) { m.castShadow = true; m.receiveShadow = true; m.computeBoundingSphere(); group.add(m); }
   trunk.name = 'tree limbs'; core.name = 'tree cores'; leaf.name = 'tree foliage';
   return { trunk, core, leaf };
+}
+
+/** Royal palms: smooth pale trunk, green crownshaft and arching feathered fronds. */
+export function buildPalms(group, points, seed = 17) {
+  const random = seededRandom(seed), trunkGeo = [], frondP = [], frondC = [], c = new THREE.Color();
+  for (const p of points) {
+    const h = p.h || 13;
+    const t = new THREE.CylinderGeometry(.17, .30, h, 14, 6); t.translate(p.x, h / 2, p.z); trunkGeo.push(painted(t, 0xb7ad9c));
+    const s = new THREE.CylinderGeometry(.12, .19, 1.5, 12); s.translate(p.x, h + .7, p.z); trunkGeo.push(painted(s, 0x6f8f3e));
+    for (let k = 0; k < 17; k++) {
+      const a = k * 2.399 + random() * .3, lift = .95 - (k / 17) * 1.5, L = 3.5 + random() * .8, ca = Math.cos(a), sa = Math.sin(a), at = u => [u * L * (1 - .10 * u), h + 1.35 + lift * u * L * .55 - u * u * 2.3];
+      for (let i = 0; i < 26; i++) for (const side of [-1, 1]) {
+        const u = .07 + i / 26 * .93, [r, y] = at(u), [r2, y2] = at(u + .035), len = .95 * Math.sin(Math.PI * Math.min(1, u * .82 + .16)), w = side * len, drop = .34 * len + random() * .1;
+        const q = [[r, y, 0], [r2, y2, 0], [r + .30, y - drop, w]]; c.setHSL(.24 + random() * .03, .46, .13 + random() * .08);
+        for (const [rr, yy, ww] of q) { frondP.push(p.x + ca * rr - sa * ww, yy, p.z + sa * rr + ca * ww); frondC.push(c.r, c.g, c.b); }
+      }
+    }
+  }
+  const trunk = new THREE.Mesh(mergeGeometries(trunkGeo), enhance(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .95 }), 'weather', { amount: .4 }));
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(frondP, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(frondC, 3)); g.computeVertexNormals();
+  const fronds = new THREE.Mesh(g, enhance(new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 1, envMapIntensity: .3 })));
+  for (const m of [trunk, fronds]) { m.name = 'royal palms'; m.castShadow = m.receiveShadow = true; group.add(m); }
 }
 
 /** Low clumps of leaf cards for hedges and shrubs. */

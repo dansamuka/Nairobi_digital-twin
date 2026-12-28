@@ -20,6 +20,19 @@ function surface(base,variation,seed,kind='grain'){
     if(kind==='metal'){
       if(x%16===0)n-=25;else if(x%16===1)n+=14;
     }
+    if(kind==='cladding'){
+      // One square panel per repeat, with a thin recessed joint.
+      if(x<2||y<2)n-=46;else if(x===2||y===2)n+=9;
+    }
+    if(kind==='pebble'){
+      // Exposed river-pebble aggregate: overlapping rounded stones.
+      const cx=Math.floor(x/8),cy=Math.floor(y/8),k=grid[(cx*7+cy*13)&63],dx=x%8-3.5-k*2,dy=y%8-3.5+k*2,r=(dx*dx+dy*dy)/18;
+      n+=k*46+(r<1?(1-r)*20-3:-20);
+    }
+    if(kind==='rubble'){
+      const row=Math.floor(y/16),xx=x+(row%2)*13,cell=Math.floor(xx/26),k=grid[(cell*11+row*17)&63];
+      n+=k*52;if(y%16<1||xx%26<1)n-=24;
+    }
     if(kind==='pavers'){
       const xx=(x+(Math.floor(y/16)%2)*16)%32;
       if(y%16<2||xx<2)n-=33;
@@ -42,9 +55,10 @@ export function createCampusMaterials(){
     grass:surface([64,97,38],32,7),asphalt:surface([55,56,54],17,9),
     pavers:surface([175,155,130],20,31,'pavers'),
     surround:surface([112,119,88],16,44),
+    cladding:surface([232,231,226],9,71,'cladding'),pebble:surface([171,135,94],24,83,'pebble'),render:surface([238,236,230],7,55),rubble:surface([184,151,122],18,97,'rubble'),
   };
-  for(const [key,t] of Object.entries(maps))t.repeat.setScalar(key==='pavers'?.55:key==='roofMetal'||key==='roofBlue'?.42:key==='grass'||key==='surround'?.20:.35);
-  const finish={grass:['grass',1],surround:['ground',.22],asphalt:['asphalt',1],pavers:['weather',.75],roofMetal:['weather',.9],roofBlue:['weather',.8]};
+  for(const [key,t] of Object.entries(maps))t.repeat.setScalar(key==='cladding'?.80:key==='pebble'?.62:key==='rubble'?.30:key==='pavers'?.55:key==='roofMetal'||key==='roofBlue'?.42:key==='grass'||key==='surround'?.20:.35);
+  const finish={render:['weather',.34],cladding:['weather',.30],pebble:['weather',.35],rubble:['weather',.35],grass:['grass',1],surround:['ground',.22],asphalt:['asphalt',1],pavers:['weather',.75],roofMetal:['weather',.9],roofBlue:['weather',.8]};
   const base=(key,extra={})=>{const [kind,amount]=finish[key]||['weather',.85];return enhance(new THREE.MeshStandardMaterial({map:maps[key],color:0xffffff,roughness:.92,...extra}),kind,{amount});};
   return {maps,base,science:createScienceFinishes(),building(lm){
     return base(({tower:'ivory',academic:'ivory',library:'stone',heritage:'terracotta',hall:'stone',green:'grass'})[lm.kind]||'stone',
