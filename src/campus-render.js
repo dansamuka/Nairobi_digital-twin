@@ -10,7 +10,7 @@ import { lightState } from './realism.js';
 const vertexShader = 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }';
 const halton = (i, b) => { let f = 1, r = 0; while (i > 0) { f /= b; r += f * (i % b); i = Math.floor(i / b); } return r; };
 
-export function createProgressiveRenderer({ renderer, scene, camera, sun, controls, onPresent = () => {}, overlay = null }) {
+export function createProgressiveRenderer({ renderer, scene, camera, sun, controls, onPresent = () => {}, minShadow = 150, overlay = null }) {
   const gl = renderer.getContext();
   const floatOk = !!gl.getExtension('EXT_color_buffer_float');
   const halfOk = floatOk || !!gl.getExtension('EXT_color_buffer_half_float');
@@ -50,7 +50,7 @@ export function createProgressiveRenderer({ renderer, scene, camera, sun, contro
   function aim(dir) { sun.position.copy(sun.target.position).addScaledVector(dir, 720); sun.updateMatrixWorld(); sun.target.updateMatrixWorld(); }
   // Fit shadow texels to the area being viewed: sharp at the fountain, broad overhead.
   function fit() {
-    const size = THREE.MathUtils.clamp(camera.position.distanceTo(controls.target) * 1.35, 150, 560), t = controls.target;
+    const size = THREE.MathUtils.clamp(camera.position.distanceTo(controls.target) * 1.35, minShadow, 560), t = controls.target;
     if (Math.hypot(t.x - fitted.x, t.z - fitted.z) < size * .06 && Math.abs(size / fitted.size - 1) < .12) return;
     Object.assign(fitted, { x: t.x, z: t.z, size });
     sun.target.position.set(t.x, 0, t.z);

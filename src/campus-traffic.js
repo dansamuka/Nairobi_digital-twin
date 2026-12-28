@@ -14,8 +14,8 @@ export function buildNetwork(roads){
   const link=(map,k,e)=>{if(!map.has(k))map.set(k,[]);map.get(k).push(e);};
   function edge(points,road,lanes,offset){
     const cum=[0];for(let i=1;i<points.length;i++)cum.push(cum[i-1]+Math.hypot(points[i].x-points[i-1].x,points[i].z-points[i-1].z));
-    const e={id:edges.length,points,cum,length:cum.at(-1),lanes,offset,from:key(points[0]),to:key(points.at(-1)),name:road.name||'',half:road.width/2,ring:/Round About/.test(road.name||''),
-      speed:/Highway/.test(road.name)?12:/University/.test(road.name)?9.5:7};
+    const e={id:edges.length,points,cum,length:cum.at(-1),lanes,offset,from:key(points[0]),to:key(points.at(-1)),name:road.name||'',half:road.width/2,ring:road.ring??/Round About/.test(road.name||''),
+      speed:road.speed||(/Highway/.test(road.name)?12:/University/.test(road.name)?9.5:7)};
     edges.push(e);link(outs,e.from,e);link(ins,e.to,e);return e;
   }
   for(const road of roads){
@@ -154,7 +154,7 @@ export class TrafficModel{
 }
 
 /** Instanced vehicles in their own small scene, drawn over the still campus image. */
-export function createTraffic(roads,{limit}={}){
+export function createTraffic(roads,{limit,y=ROAD_Y}={}){
   const model=new TrafficModel(roads,{limit}),group=new THREE.Group(),random=seededRandom(977),meshes={},o=new THREE.Object3D(),tint=new THREE.Color();
   group.name='moving traffic';const paint=vehicleMaterial();
   for(const kind of Object.keys(kinds)){
@@ -175,8 +175,8 @@ export function createTraffic(roads,{limit}={}){
       list.forEach((v,i)=>{
         // Vehicles ease in and out at the edge of the map instead of popping.
         const exit=v.plan.length?1:Math.min(1,(v.edge.length-v.s)/5),k=v.active?Math.max(.001,Math.min(1,v.born/.6,exit)):.001,p=v.active?model.pose(v):{x:0,z:0,angle:0};
-        o.position.set(p.x,v.active?ROAD_Y:-50,p.z);o.rotation.set(0,p.angle,0);o.scale.setScalar(k);o.updateMatrix();mesh.setMatrixAt(i,o.matrix);
-        o.position.set(p.x+lean.x,v.active?ROAD_Y+.02:-50,p.z+lean.z);o.scale.set((v.kind==='boda'?1:2.35)*k,1,(v.length+.7)*k);o.updateMatrix();shade.setMatrixAt(n++,o.matrix);
+        o.position.set(p.x,v.active?y:-50,p.z);o.rotation.set(0,p.angle,0);o.scale.setScalar(k);o.updateMatrix();mesh.setMatrixAt(i,o.matrix);
+        o.position.set(p.x+lean.x,v.active?y+.02:-50,p.z+lean.z);o.scale.set((v.kind==='boda'?1:2.35)*k,1,(v.length+.7)*k);o.updateMatrix();shade.setMatrixAt(n++,o.matrix);
       });
       mesh.instanceMatrix.needsUpdate=true;
     }
@@ -187,4 +187,40 @@ export function createTraffic(roads,{limit}={}){
     update(dt){model.update(dt);sync();},
     setSun(d){const k=Math.min(1.6,.62/Math.max(.15,d.y));lean.x=-d.x*k;lean.z=-d.z*k;sync();},
     dispose(){group.traverse(n=>{n.geometry?.dispose();n.material?.dispose();});}};
+}
+
+/**
+ * Traffic for one site view, with its own scene and lights so that vehicles are
+ * redrawn alone over the still image. Pass `scene` to the renderer as `overlay`.
+ */
+export function createTrafficLayer({isActive}){
+  const scene=new THREE.Scene(),sun=new THREE.DirectionalLight(0xffffff,3),sky=new THREE.HemisphereLight(0xffffff,0x8c7a5c,1),media=q=>!!globalThis.matchMedia?.(q).matches;
+  scene.add(sun,sky);
+  const coarse=media('(pointer: coarse)'),direction=new THREE.Vector3(.3,.8,-.3);
+  let traffic=null,view=null,moves=!media('(prefers-reduced-motion: reduce)'),frame=0,last=0;
+  const running=()=>isActive()&&moves&&scene.visible&&traffic;
+  // Up to 60 frames a second, or 30 on phones to save power.
+  function tick(now){
+    frame=0;if(!running())return;
+    frame=requestAnimationFrame(tick);if(now-last<(coarse?31:14))return;
+    const dt=Math.min(.1,(now-last)/1000);last=now;traffic.update(dt);view?.animate();
+  }
+  const layer={
+    scene,
+    attach(renderer){view=renderer;},
+    run(){if(!frame&&running()){last=performance.now();frame=requestAnimationFrame(tick);}},
+    /** Fewer vehicles on touch devices. */
+    setRoads(roads,limit,options){
+      if(traffic){scene.remove(traffic.group);traffic.dispose();}
+      traffic=roads.length?createTraffic(roads,{limit:coarse?Math.round(limit*.68):limit,...options}):null;
+      if(traffic){traffic.setSun(direction);scene.add(traffic.group);}layer.run();
+    },
+    setVisible(value){scene.visible=value;layer.run();},
+    bindToggle(input){input.checked=moves;input.onchange=()=>{moves=input.checked;layer.run();};},
+    setLighting(source,ambient,{direction:d,color,intensity}){
+      direction.copy(d);sun.position.copy(d);sun.color.set(color);sun.intensity=intensity;sky.color.copy(ambient.color);sky.groundColor.copy(ambient.groundColor);sky.intensity=ambient.intensity;
+      scene.environment=source.environment;scene.environmentIntensity=source.environmentIntensity;scene.fog=source.fog;traffic?.setSun(d);
+    }
+  };
+  return layer;
 }
