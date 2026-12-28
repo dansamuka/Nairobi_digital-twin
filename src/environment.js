@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { Sky } from 'three/addons/objects/Sky.js';
+import { createSkyKit } from './realism.js';
 
 const LAT = -1.286389;
 const LON = 36.817223;
@@ -30,8 +30,8 @@ function solarPosition(localHour) {
 
 function skyColorForHour(hour) {
   const day = Math.max(0, Math.sin(((hour - 6) / 12) * Math.PI));
-  const dawn = Math.exp(-Math.pow((hour - 6.2) / 1.3, 2));
-  const dusk = Math.exp(-Math.pow((hour - 18.2) / 1.3, 2));
+  const dawn = Math.exp(-Math.pow((hour - 6.2) / 0.7, 2));
+  const dusk = Math.exp(-Math.pow((hour - 18.2) / 0.7, 2));
   const night = 1 - Math.min(1, day * 1.6);
   const c = new THREE.Color(0x0a1424);
   c.lerp(new THREE.Color(0x8fb9d6), day);
@@ -41,28 +41,18 @@ function skyColorForHour(hour) {
 }
 
 export function createEnvironment(scene, renderer) {
-  const sky = new Sky();
-  sky.scale.setScalar(450000);
-  scene.add(sky);
-  const uniforms = sky.material.uniforms;
-  uniforms.turbidity.value = 2.2;
-  uniforms.rayleigh.value = 1.2;
-  uniforms.mieCoefficient.value = 0.0008;
-  uniforms.mieDirectionalG.value = 0.85;
+  const kit = createSkyKit(renderer, scene), sky = kit.sky;
 
-  const hemi = new THREE.HemisphereLight(0xdfeeff, 0x6f6a59, 1.7);
+  const hemi = new THREE.HemisphereLight(0xf0efe9, 0x857257, 1.7);
   scene.add(hemi);
   const sun = new THREE.DirectionalLight(0xfff0d2, 3.1);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
-  sun.shadow.camera.left = -1800;
-  sun.shadow.camera.right = 1800;
-  sun.shadow.camera.top = 1800;
-  sun.shadow.camera.bottom = -1800;
   sun.shadow.camera.near = 10;
   sun.shadow.camera.far = 6000;
-  sun.shadow.bias = -0.00012;
-  scene.add(sun);
+  sun.shadow.bias = -0.0003;
+  sun.shadow.normalBias = 0.35;
+  scene.add(sun, sun.target);
 
   const moon = new THREE.DirectionalLight(0x8aa6d9, 0.0);
   moon.position.set(1200, 1800, -900);
@@ -70,11 +60,19 @@ export function createEnvironment(scene, renderer) {
   const ambient = new THREE.AmbientLight(0xffffff, 0.12);
   scene.add(ambient);
 
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  const envScene = new THREE.Scene();
-  envScene.background = new THREE.Color(0xb9c8d1);
-  const envTarget = pmrem.fromScene(envScene, 0.03);
-  scene.environment = envTarget.texture;
+  const sunDirection = new THREE.Vector3(0, 1, 0), focus = new THREE.Vector3(Infinity, 0, 0);
+  let extent = 0, skyKey = '';
+  // Keep shadow detail where the viewer is looking instead of stretching one map
+  // over 3.6 km. Snap to a coarse grid so shadows do not crawl while orbiting.
+  function follow(target, camera) {
+    const wanted = THREE.MathUtils.clamp(camera.position.distanceTo(target) * 1.15, 260, 1800);
+    const step = extent * .08;
+    if (Math.abs(wanted / extent - 1) < .18 && Math.hypot(target.x - focus.x, target.z - focus.z) < step) return;
+    extent = wanted; focus.set(target.x, 0, target.z);
+    Object.assign(sun.shadow.camera, { left: -extent, right: extent, top: extent, bottom: -extent }); sun.shadow.camera.updateProjectionMatrix(); place();
+  }
+  function place() { const f = Number.isFinite(focus.x) ? focus : new THREE.Vector3(); sun.target.position.copy(f); sun.position.copy(f).addScaledVector(sunDirection, 3000); sun.target.updateMatrixWorld(); }
+  const haze = new THREE.Color(0xb9c8d1);
   const state = { time: 9.5, weather: 'clear', phase: 3, night: false, sunElevation: 45 };
 
   function update({ time = state.time, weather = state.weather, phase = state.phase } = {}) {
@@ -86,24 +84,32 @@ export function createEnvironment(scene, renderer) {
     const horizontal = Math.cos(solar.elevation) * radius;
     const x = Math.sin(solar.azimuth) * horizontal;
     const z = -Math.cos(solar.azimuth) * horizontal;
-    sun.position.set(x, Math.max(80, y), z);
-    uniforms.sunPosition.value.copy(sun.position).normalize();
+    sunDirection.set(x, Math.max(80, y), z).normalize(); place();
     const daylight = THREE.MathUtils.clamp((solar.elevationDeg + 5) / 28, 0, 1);
-    sun.intensity = phase >= 3 ? 0.08 + 1.35 * daylight : 1.0;
-    moon.intensity = phase >= 6 ? (1 - daylight) * 0.12 : 0;
-    hemi.intensity = phase >= 3 ? 0.1 + daylight * 0.65 : 0.65;
+    sun.intensity = phase >= 3 ? (weather === 'rain' ? .35 : weather === 'haze' ? .75 : 1) * 4.9 * THREE.MathUtils.smoothstep(solar.elevationDeg, -1, 14) : 2.6;
+    moon.intensity = phase >= 6 ? (1 - daylight) * 0.8 : 0;
+    hemi.intensity = phase >= 3 ? 0.14 + daylight * (weather === 'rain' ? 1.5 : 1.15) : 1.2;
+    scene.environmentIntensity = state.night ? .12 : .16 + .18 * daylight;
     ambient.intensity = phase >= 6 && state.night ? 0.09 : 0.04;
-    sun.color.set(state.time < 8 || state.time > 17 ? 0xffc78c : 0xfff2d7);
+    sun.color.set(state.time < 8 || state.time > 17 ? 0xffc78c : 0xffedcf);
     const background = skyColorForHour(state.time);
     if (weather === 'rain') background.lerp(new THREE.Color(0x59656c), 0.67);
     if (weather === 'haze') background.lerp(new THREE.Color(0xb7b1a2), 0.42);
-    scene.background = background;
-    scene.fog.color.copy(background);
-    scene.fog.density = weather === 'rain' ? 0.00046 : weather === 'haze' ? 0.00038 : 0.00018;
-    uniforms.turbidity.value = weather === 'haze' ? 6 : weather === 'rain' ? 7 : 2.2;
-    uniforms.rayleigh.value = weather === 'rain' ? 0.5 : 1.2;
-    renderer.toneMappingExposure = state.night ? 0.6 : state.time < 8 || state.time > 17 ? 0.82 : 0.9;
+    scene.background = background; sky.visible = solar.elevationDeg > -7;
+    // Rebuilding sky reflections is only needed when the sky visibly changes.
+    const key = [Math.round(state.time * 6), weather, phase >= 3].join('|');
+    if (key !== skyKey) {
+      skyKey = key;
+      const direction = new THREE.Vector3(x, y, z).normalize();
+      kit.uniforms.cloudCoverage.value = weather === 'rain' ? .92 : weather === 'haze' ? .3 : .46;
+      const visible = sky.visible; sky.visible = true;
+      const horizon = kit.update(direction, weather === 'haze' ? { turbidity: 9, rayleigh: 1.4, mie: .012 } : weather === 'rain' ? { turbidity: 10, rayleigh: .7, mie: .006, floorLevel: .2 } : { turbidity: 3, rayleigh: 1.4, mie: .003, floorLevel: .05 + .3 * daylight });
+      sky.visible = visible; haze.copy(horizon && visible ? horizon : background);
+    }
+    scene.fog.color.copy(haze);
+    scene.fog.density = weather === 'rain' ? 0.00046 : weather === 'haze' ? 0.00038 : 0.00016;
+    renderer.toneMappingExposure = state.night ? 0.85 : THREE.MathUtils.lerp(.85, .55, daylight);
   }
   update();
-  return { sky, sun, moon, hemi, ambient, state, update, dispose() { envTarget.dispose(); pmrem.dispose(); } };
+  return { follow, sky, sun, moon, hemi, ambient, state, update, dispose() { kit.dispose(); } };
 }

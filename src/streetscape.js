@@ -1,7 +1,8 @@
 import * as THREE from 'three';
+import { buildTrees, enhance } from './realism.js';
 
 function mat(color, roughness = 0.8, metalness = 0.03, emissive = 0x000000, emissiveIntensity = 0) {
-  return new THREE.MeshStandardMaterial({ color, roughness, metalness, emissive, emissiveIntensity });
+  return enhance(new THREE.MeshStandardMaterial({ color, roughness, metalness, emissive, emissiveIntensity }));
 }
 function projectPath(projection, coords) { return coords.map(([lon, lat]) => projection.project(lon, lat)); }
 function samplePath(points, spacing = 40) {
@@ -16,21 +17,16 @@ function samplePath(points, spacing = 40) {
 export function createStreetscape(projection) {
   const group = new THREE.Group(); group.name = 'streetscape';
   const trees = new THREE.Group(), lights = new THREE.Group(), furniture = new THREE.Group(), water = new THREE.Group(); group.add(trees, lights, furniture, water);
-  const trunkGeo = new THREE.CylinderGeometry(0.55, 0.78, 5.2, 8), crownGeo = new THREE.IcosahedronGeometry(3.8, 1);
-  const trunkMat = mat(0x5f4934, 0.95), leafMat = mat(0x456247, 0.98);
   const treePoints = [
     ...samplePath(projectPath(projection, [[36.8151,-1.2909],[36.8163,-1.2880],[36.8176,-1.2853]]), 35),
     ...samplePath(projectPath(projection, [[36.8172,-1.2918],[36.8187,-1.2885],[36.8191,-1.2851]]), 38),
     ...samplePath(projectPath(projection, [[36.8200,-1.2872],[36.8222,-1.2866],[36.8244,-1.2858]]), 44)
   ];
-  const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, treePoints.length * 2), crowns = new THREE.InstancedMesh(crownGeo, leafMat, treePoints.length * 2);
-  const matrix = new THREE.Matrix4(); let ti = 0;
+  const matrix = new THREE.Matrix4(), planted = []; let ti = 0;
   for (const p of treePoints) for (const side of [-1, 1]) {
-    const offset = 10 * side, nx = Math.cos(p.angle) * offset, nz = -Math.sin(p.angle) * offset, s = 0.82 + ((ti * 13) % 17) / 50;
-    matrix.compose(new THREE.Vector3(p.x + nx, 2.6, p.z + nz), new THREE.Quaternion(), new THREE.Vector3(s, s, s)); trunks.setMatrixAt(ti, matrix);
-    matrix.compose(new THREE.Vector3(p.x + nx, 7.2 * s, p.z + nz), new THREE.Quaternion(), new THREE.Vector3(s, s * 0.78, s)); crowns.setMatrixAt(ti, matrix); ti++;
+    const offset = 10 * side; planted.push({ x: p.x + Math.cos(p.angle) * offset, z: p.z - Math.sin(p.angle) * offset, s: 1 + ((ti++ * 13) % 17) / 40 });
   }
-  trunks.count = ti; crowns.count = ti; trunks.castShadow = true; crowns.castShadow = true; trees.add(trunks, crowns);
+  buildTrees(trees, planted, { seed: 733, cards: 150 });
 
   const poleGeo = new THREE.CylinderGeometry(0.15, 0.22, 8, 8), lampGeo = new THREE.SphereGeometry(0.48, 10, 8);
   const poleMat = mat(0x3d4548, 0.55, 0.38), lampMat = mat(0x52575a, 0.45, 0.2, 0xffd38a, 0); lampMat.userData.streetLampMaterial = true;

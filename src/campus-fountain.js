@@ -58,7 +58,7 @@ function basin(group,cx,cz,rx,rz,y,surfaces){
   }
   mesh.castShadow=true;mesh.receiveShadow=true;group.add(mesh);
   const geometry=new THREE.CircleGeometry(1,96);geometry.rotateX(-Math.PI/2);geometry.scale(rx*.97,1,rz*.97);
-  const water=new THREE.MeshPhysicalMaterial({color:0x365853,metalness:.27,roughness:.14,clearcoat:1,clearcoatRoughness:.12,envMapIntensity:1.25});
+  const water=new THREE.MeshPhysicalMaterial({color:0x1d2b22,metalness:.05,roughness:.09,clearcoat:.3,clearcoatRoughness:.08,envMapIntensity:.42});
   water.onBeforeCompile=shader=>{
     // Gentle static ripple normals; no animation or additional render loop.
     shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
