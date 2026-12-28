@@ -44,7 +44,7 @@ for(const id of Object.keys(scienceProfiles)){
   root.updateMatrixWorld(true);
   const bounds=new THREE.Box3().setFromObject(root);
   assert(bounds.containsPoint(center));
-  assert(bounds.max.y<lm.height+1.5&&bounds.min.y>=0);
+  assert(bounds.max.y<lm.height+(id==='hyslop'?2.9:1.5)&&bounds.min.y>=0);
   assert(bounds.getSize(new THREE.Vector3()).x<Math.max(frame.u1-frame.u0,frame.v1-frame.v0)+4);
   if(id==='hyslop'){
     const screen=root.getObjectByName('Hyslop hollow concrete tubes');

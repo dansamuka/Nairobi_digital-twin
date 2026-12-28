@@ -4,13 +4,13 @@
 import * as THREE from 'three';
 
 export const roofProfiles={
-  towers:{type:'crown',label:'Flat slab, raised side cores and suspended canopy',confidence:'Photo-referenced · rooftop plan inferred',source:'https://ipmo.uonbi.ac.ke/node/259'},
+  towers:{type:'crown',label:'Flat roof, taller east core and hexagonal helipad',confidence:'Photo-referenced · rooftop plan inferred',source:'https://ipmo.uonbi.ac.ke/node/259'},
   taifa:{type:'hall',label:'Low-pitched auditorium massing',confidence:'Provisional · exterior roof not verified',source:'https://dca.uonbi.ac.ke/basic-page/taifa-hall'},
-  gandhi:{type:'terrace',label:'Stepped flat terraces and pale roof on projecting wing',confidence:'Aerial-photo interpretation',source:'https://humanresource.uonbi.ac.ke/'},
+  gandhi:{type:'terrace',label:'Low pale gables along each wing',confidence:'Aerial-photo interpretation',source:'https://humanresource.uonbi.ac.ke/'},
   education:{type:'gable',label:'Light-blue shallow double-slope roof',confidence:'Aerial-photo interpretation',source:'https://humanresource.uonbi.ac.ke/'},
-  library:{type:'double',label:'Parallel pale pitched roof sections',confidence:'Aerial-photo interpretation',source:'https://erepository.uonbi.ac.ke/items/ae4c210c-47f6-473c-a1e7-4b80bda6d713'},
-  admin:{type:'folded',label:'Repeated folded, peaked gables and deep eaves',confidence:'Photo-referenced · former library / administration identity',source:'https://erepository.uonbi.ac.ke/server/api/core/bitstreams/08110ce3-2e25-49b8-a1e6-13c85d166618/content#page=2'},
-  hyslop:{type:'hyslop',label:'Long pale shallow roof with low edge and longitudinal seam',confidence:'Photo-referenced roofline and aerial appearance; pitch estimated',source:'https://humanresource.uonbi.ac.ke/'},
+  library:{type:'double',label:'Brown sheeted wings around a white saw-tooth atrium roof',confidence:'Aerial-photo interpretation',source:'https://erepository.uonbi.ac.ke/items/ae4c210c-47f6-473c-a1e7-4b80bda6d713'},
+  admin:{type:'folded',label:'Eight folded gables · green soffit · continuous pale zigzag fascia',confidence:'Photo-referenced · pitch and former library / administration identity inferred',source:'https://erepository.uonbi.ac.ke/server/api/core/bitstreams/08110ce3-2e25-49b8-a1e6-13c85d166618/content#page=2'},
+  hyslop:{type:'hyslop',label:'Pale roof with a raised central clerestory, highest at mid-length',confidence:'Photo-referenced roofline and aerial appearance; pitch estimated',source:'https://humanresource.uonbi.ac.ke/'},
   'science-theatre':{type:'science',label:'Two rounded low-profile roof lobes: pale shallow crown, darker recessed deck and continuous coping',confidence:'Aerial-photo interpretation; roof construction, split line, pitch and material estimates',source:'https://humanresource.uonbi.ac.ke/'}
 };
 
@@ -221,9 +221,18 @@ export function addCampusRoof(group,points,lm,surfaces){
     case 'hyslop': {
       // Pale shallow roof plane and low edge following the mapped rectangle.
       metal('v',1,.19,'roofMetal');parapet(.25,.16);
-      const seam=mk('roofMetal',{color:0xe6e4dc});
-      if(bounded(u,v,U*.94,.14))box(group,frame,[u,y+.20,v],[U*.94,.075,.14],seam);
-      else seam.dispose();
+      // Clerestory monitor along the centre line, highest at mid-length, with
+      // white fins facing the court side and a roof plane falling to the west.
+      const e=frame.vx>0?1:-1,edge=v-e*V*.49,rise=2.3,roof=[],roofUV=[],face=[],faceUV=[];
+      const top=t=>y+.24+rise*(1-Math.abs(2*t-1)),at=(t,vv,h)=>{const p=frame.world(u0+U*(.02+.96*t),vv);return [p.x,h,p.z];};
+      for(const [a,b] of [[0,.5],[.5,1]]){
+        const q=[at(a,v,top(a)),at(b,v,top(b)),at(b,edge,y+.22),at(a,edge,y+.22)];for(const i of [0,1,2,0,2,3]){roof.push(...q[i]);roofUV.push(i<2?0:V/2,(i===0||i===3?a:b)*U);}
+        const w=[at(a,v,y+.1),at(b,v,y+.1),at(b,v,top(b)),at(a,v,top(a))];for(const i of [0,1,2,0,2,3]){face.push(...w[i]);faceUV.push((i===0||i===3?a:b)*U,i<2?0:rise);}
+      }
+      meshFrom(roof,roofUV,mk('roofMetal',{color:0xf2f4e2}),group);meshFrom(face,faceUV,mk('stone',{color:0x6d6a64}),group);
+      const fins=Math.round(U/1.15),fin=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),mk('ivory',{color:0xffffff}),fins),o=new THREE.Object3D();
+      for(let i=0;i<fins;i++){const t=(i+.5)/fins,h=Math.max(.12,top(t)-y-.1),p=frame.world(u0+U*(.02+.96*t),v+e*.16);o.position.set(p.x,y+.1+h/2,p.z);o.rotation.y=frame.angle;o.scale.set(.34,h,.30);o.updateMatrix();fin.setMatrixAt(i,o.matrix);}
+      fin.castShadow=fin.receiveShadow=true;group.add(fin);
       break;
     }
     case 'science': {
@@ -257,7 +266,7 @@ export function addCampusRoof(group,points,lm,surfaces){
       }
       break;
     }
-    case 'folded': metal('u',Math.max(3,Math.min(9,Math.round(U/5.6))),Math.min(2.2,U*.07),'roofMetal');break;
+    case 'folded': metal('u',7,1.75,'roofMetal');break;
     case 'gable': metal('v',1,Math.min(1.7,V*.075),'roofBlue');break;
     case 'double': metal('v',2,Math.min(2.2,V*.10),'roofMetal');break;
     case 'hall': metal('v',1,Math.min(1.25,V*.055),'roofMetal');break;

@@ -22,15 +22,22 @@ function shapeStone(group,shape,depth,position,materials,rotation=0){
   geo.computeVertexNormals();
   return add(group,geo,materials,position,rotation);
 }
-function tallShape(){
-  // Warm red/brown rising stone mass with asymmetric crescent and pierced wall.
-  const s=new THREE.Shape();s.moveTo(-1.10,0);s.bezierCurveTo(-1.35,1.1,-1.47,2.7,-1.32,3.72);
-  s.lineTo(-.41,4.36);s.bezierCurveTo(.64,4.12,1.55,3.81,2.03,3.64);
-  s.bezierCurveTo(.76,3.45,.31,2.9,.43,2.32);s.bezierCurveTo(.57,1.49,1.53,.90,1.42,.16);
-  s.bezierCurveTo(.96,-.13,-.68,-.10,-1.10,0);
-  const hole=new THREE.Path();hole.moveTo(-.80,2.50);hole.bezierCurveTo(-1.08,2.80,-1.04,3.37,-.79,3.31);hole.bezierCurveTo(-.55,3.08,-.66,2.69,-.80,2.50);s.holes.push(hole);
-  const small=new THREE.Path();small.moveTo(-.45,2.16);small.bezierCurveTo(-.72,2.42,-.62,2.83,-.42,2.73);small.bezierCurveTo(-.24,2.50,-.25,2.29,-.45,2.16);s.holes.push(small);
-  return s;
+// Tall leaning slab that curls over into a thin horizontal beak. The banded
+// stone is generated per vertex; the outline follows campus gallery photographs.
+function tallSlab(){
+  const keys=[[.95,0,2.35,.86],[.62,1.25,2.20,.80],[.78,2.6,2.10,.74],[1.15,3.85,1.95,.66],[1.12,4.95,1.45,.56],[.30,5.72,.86,.46],[-.95,5.80,.42,.38],[-2.15,5.42,.10,.26]];
+  const path=new THREE.CatmullRomCurve3(keys.map(k=>new THREE.Vector3(k[0],k[1],0))),steps=72,p=[],c=[],index=[],colour=new THREE.Color();
+  const at=(i,n)=>{const t=i/steps*(keys.length-1),j=Math.min(keys.length-2,Math.floor(t)),f=t-j,s=f*f*(3-2*f);return keys[j][n]+(keys[j+1][n]-keys[j][n])*s;};
+  const bands=[0xb08c6c,0xc4ab88,0x9d7159,0xb89878,0x94765f,0xcab596,0xa37a60],ring=[[-1,-.72],[-.82,-1],[-.3,-1],[.3,-1],[.82,-1],[1,-.72],[1,.72],[.82,1],[.3,1],[-.3,1],[-.82,1],[-1,.72]];
+  for(let i=0;i<=steps;i++){
+    const u=i/steps,o=path.getPoint(u),t=path.getTangent(u),nx=t.y,ny=-t.x,w=at(i,2)/2,d=at(i,3)/2;
+    for(const [a,b] of ring){
+      const x=o.x+nx*a*w,y=o.y+ny*a*w,z=b*d,n=Math.sin(x*3.1+y*.8)*.16+Math.sin(x*7.3-z*4)*.05,level=Math.max(0,(y+n+.4)*1.9),k=Math.floor(level),f=THREE.MathUtils.smoothstep(level-k,.72,1);
+      p.push(x,y,z+Math.sin(x*21+y*17)*.012);colour.set(bands[k%7]).lerp(new THREE.Color(bands[(k+1)%7]),f).multiplyScalar(1+.10*Math.sin(x*13+y*29));c.push(colour.r,colour.g,colour.b);
+    }
+    if(i<steps)for(let j=0;j<12;j++){const q=i*12+j,r=i*12+(j+1)%12;index.push(q,q+12,r,r,q+12,r+12);}
+  }
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));g.setAttribute('color',new THREE.Float32BufferAttribute(c,3));g.setIndex(index);g.computeVertexNormals();return g;
 }
 function birdShape(){
   // The low dark-gray zoomorphic form has two openings and swept sides,
@@ -76,27 +83,15 @@ export function addFountain(group,center,surfaces){
   const obj=new THREE.Group();obj.position.set(center.x,.11,center.z);obj.rotation.y=-.13;group.add(obj);
   // Two contiguous shallow pools, on a landscaped forecourt; photo-inferred plan.
   basin(obj,-2.18,0,3.65,2.75,.15,surfaces);basin(obj,3.38,.40,2.54,2.22,.0,surfaces);
-  const sc=surfaces.base('sculpture',{roughness:.89,bumpMap:surfaces.maps.sculpture,bumpScale:.13});
   const grey=surfaces.base('wetstone',{color:0xd4d2c8,roughness:.92,bumpMap:surfaces.maps.wetstone,bumpScale:.16});
-  shapeStone(obj,tallShape(),.60,[-2.58,.31,-.22],sc,-.10);
-  shapeStone(obj,birdShape(),.56,[2.16,.22,-.03],grey,.07);
-  // Low-relief stone insets evoke the monument's weathered animal mosaic.
-  // Locations are interpreted from the front view, not a traced engraving.
-  const chips=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1,0),new THREE.MeshStandardMaterial({color:0xb89572,roughness:.98}),54);
-  const dummy=new THREE.Object3D();
-  for(let i=0;i<54;i++){
-    const row=Math.floor(i/6),col=i%6,yy=.50+row*.115,xx=-2.87+col*.095+.025*Math.sin(i*3.2);
-    dummy.position.set(xx,yy,.46+.018*Math.sin(i*1.7));dummy.scale.set(.045+.012*Math.sin(i),.052,.028);dummy.rotation.set(0,0,i*1.73);dummy.updateMatrix();
-    chips.setMatrixAt(i,dummy.matrix);chips.setColorAt(i,new THREE.Color().setHSL(.09,.20,.63+.14*Math.sin(i*2.9)));
-  }
-  obj.add(chips);
+  add(obj,tallSlab(),new THREE.MeshStandardMaterial({vertexColors:true,roughness:.9,side:THREE.DoubleSide}),[2.55,.2,-.25],-.06);
+  shapeStone(obj,birdShape(),.56,[-2.35,.22,.05],grey,.07);
   // Stone plinths remain partially submerged.
-  add(obj,new THREE.BoxGeometry(2.55,.19,.85),surfaces.base('wetstone'),[-2.40,.24,.18]);
-  add(obj,new THREE.BoxGeometry(2.42,.15,.69),surfaces.base('wetstone'),[2.16,.15,.31]);
+  add(obj,new THREE.BoxGeometry(2.55,.19,.85),surfaces.base('wetstone'),[-2.30,.24,.18]);
+  add(obj,new THREE.BoxGeometry(2.42,.15,.69),surfaces.base('wetstone'),[3.4,.15,.05]);
   // A small brass-coloured plaque, intentionally with no invented inscription.
-  add(obj,new THREE.BoxGeometry(.34,.21,.025),new THREE.MeshStandardMaterial({color:0xae8648,metalness:.65,roughness:.49}),[-1.53,1.26,.40]);
-  for(let i=0;i<17;i++)stream(obj,[-1.22+i*.052,3.91-i*.021,.48+.016*Math.sin(i)],[-1.20+i*.065,.28,.90+.11*Math.sin(i*2.2)]);
-  for(let i=0;i<4;i++)stream(obj,[.76+i*.10,.50,.24],[.88+i*.10,.12,.75]);
+  add(obj,new THREE.BoxGeometry(.34,.21,.025),new THREE.MeshStandardMaterial({color:0xae8648,metalness:.65,roughness:.49}),[3.2,1.1,.42]);
+  for(let i=0;i<4;i++)stream(obj,[-1.9+i*.10,.62,.30],[-1.8+i*.10,.30,.85]);
   obj.traverse(o=>{if(o.isMesh)o.userData.id='fountain';});
   return obj;
 }

@@ -101,15 +101,15 @@ export function addCampusLife(group,{roads,service=[],paths,parking,obstacles}){
 export function addTurf(group,points,count=17000){
   const random=seededRandom(53),position=[],normal=[],colour=[];
   for(let i=0;i<7;i++){
-    const a=random()*6.283,r=random()*.17,x=Math.cos(a)*r,z=Math.sin(a)*r,h=.075+random()*.085,w=.011,b=random()*6.283,lean=.055;
+    const a=random()*6.283,r=random()*.17,x=Math.cos(a)*r,z=Math.sin(a)*r,h=.035+random()*.05,w=.007,b=random()*6.283,lean=.055;
     position.push(x-Math.cos(b)*w,0,z-Math.sin(b)*w,x+Math.cos(b)*w,0,z+Math.sin(b)*w,x+(random()-.5)*lean*2,h,z+(random()-.5)*lean*2);
-    for(let k=0;k<3;k++){normal.push(0,1,0);const s=k===2?1.25:.86;colour.push(s,s,s);}
+    for(let k=0;k<3;k++){normal.push(0,1,0);const s=k===2?1.12:.92;colour.push(s,s,s);}
   }
   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(position,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(normal,3));g.setAttribute('color',new THREE.Float32BufferAttribute(colour,3));
   const xs=points.map(p=>p.x),zs=points.map(p=>p.z),x0=Math.min(...xs),x1=Math.max(...xs),z0=Math.min(...zs),z1=Math.max(...zs),items=[];
   for(let i=0;i<count*2&&items.length<count;i++){
     const p={x:x0+random()*(x1-x0),z:z0+random()*(z1-z0)};if(!insidePolygon(p,points))continue;
-    const s=.8+random()*.7;items.push({...p,y:.09,angle:random()*6.28,s:[s*1.4,s,s*1.4],c:new THREE.Color().setHSL(.20+random()*.07,.45+random()*.15,.13+random()*.07).getHex()});
+    const s=.8+random()*.7;items.push({...p,y:.09,angle:random()*6.28,s:[s*1.4,s,s*1.4],c:new THREE.Color().setHSL(.20+random()*.07,.45+random()*.15,.19+random()*.08).getHex()});
   }
   const mesh=place(group,g,enhance(new THREE.MeshStandardMaterial({vertexColors:true,side:THREE.DoubleSide,roughness:1})),items,'turf blades');
   if(mesh)mesh.castShadow=false;return mesh;

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { landmarks, campusOrigin, campusBbox, corridors, presets } from '../src/campus-data.js';
 import { spatialSnapshot, resolveLandmark, contextBuildings, roadWidth, clippedRoutes, projectPoint, isRing } from '../src/campus-spatial.js';
+import {entranceProfiles} from '../src/campus-entrances.js';
 import { polygonAreaXZ } from '../src/geo.js';
 
 const ids=new Set(),ways=new Set(),sourceIds=new Set(),resolved=new Map();
@@ -52,7 +53,7 @@ assert(!context.some(e=>[79594296,79594593].includes(e.id)),'Detailed science la
 assert(context.length>=70,'Mapped building context missing');
 assert(context.some(e=>e.id===1408833838)&&!context.some(e=>e.id===1408251907),'Tower podium/parent double rendering');
 assert(context.every(e=>!ways.has(e.id)&&(!e.tags['building:part']||e.id===1408833838)));
-for(const p of presets){assert(p.target==='center'||ids.has(p.target));assert(p.offset.length===3&&p.offset.every(Number.isFinite));if(p.targetOffset)assert(p.targetOffset.length===2&&p.targetOffset.every(Number.isFinite));}
+for(const p of presets){assert(p.target==='center'||ids.has(p.target)||Object.hasOwn(entranceProfiles,p.target));assert(p.offset.length===3&&p.offset.every(Number.isFinite));if(p.targetOffset)assert(p.targetOffset.length===2&&p.targetOffset.every(Number.isFinite));}
 for(const road of corridors){
   const found=spatialSnapshot.elements.filter(e=>e.tags?.highway&&e.tags.name===road);
   assert(found.length>0,road+' has no mapped centerline');
