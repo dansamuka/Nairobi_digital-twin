@@ -3,8 +3,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createProjection, polygonAreaXZ } from './geo.js';
 import { campusOrigin, landmarks, corridors, campusBbox, presets } from './campus-data.js';
 
-const palette={tower:0x547d89,heritage:0xc6ad85,academic:0xd1cbb5,hall:0xd3b78e,library:0xaaa99d,green:0x527a45};
-const material=(color,extra={})=>new THREE.MeshStandardMaterial({color,roughness:.86,...extra});
+import { createCampusMaterials, createDaylight, decorateBuilding, addTrees, addRoadMarkings, addCourtPlanting } from './campus-visuals.js';
 const project=createProjection(campusOrigin);
 const point=(lon,lat)=>project.project(lon,lat);
 const coords=el=>(el?.geometry||[]).map(p=>point(p.lon,p.lat));
@@ -24,7 +23,10 @@ function ribbon(points,width,mat,y=.14){
   for(let i=1;i<points.length;i++){
     const a=points[i-1],b=points[i],dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz);
     if(len<.1)continue;
-    const m=new THREE.Mesh(new THREE.BoxGeometry(width,.10,len+.15),mat);
+    const geometry=new THREE.BoxGeometry(width,.10,len+.15),uv=geometry.attributes.uv;
+    // Box top spans its local x and z; tile textures in world-scale metres.
+    for(let k=8;k<16;k++)uv.setXY(k,uv.getX(k)*width,uv.getY(k)*len);
+    const m=new THREE.Mesh(geometry,mat);
     m.position.set((a.x+b.x)/2,y,(a.z+b.z)/2);m.rotation.y=Math.atan2(dx,dz);m.receiveShadow=true;group.add(m);
   }
   return group;
@@ -59,7 +61,7 @@ export function createCampus(host){
       <label class="toggle-row"><input type="checkbox" data-layer="roads" checked> Roads &amp; paths</label>
       <label class="toggle-row"><input type="checkbox" data-layer="foliage" checked> Foliage</label>
       <div class="separator"></div><div class="panel-title">Lighting</div><label class="control-row"><span>Time of day <strong class="campus-time">Midday</strong></span><input aria-label="Campus lighting time" type="range" min="0" max="2" step="1" value="1" class="campus-light"></label>
-      <div class="campus-note">Morning · Midday · Golden Hour</div><div class="separator"></div><div class="panel-title">Data confidence</div><div class="campus-note campus-confidence">Reference points and map-inferred placements; all fallback footprints, roads, planting and façades are approximate.</div><p class="campus-note">OSM footprint availability is shown on each landmark. Heights and details are visual massing, not surveyed dimensions.</p>
+      <div class="campus-note">Morning · Midday · Golden Hour</div><div class="separator"></div><div class="panel-title">Data confidence</div><div class="campus-note campus-confidence">Reference points and map-inferred placements; all fallback footprints, roads, planting and façades are approximate.</div><p class="campus-note">OSM footprint availability is shown on each landmark. Photo-referenced architecture · procedural details, not surveyed dimensions.</p>
     </aside>
     <section class="inspector glass-panel hidden campus-inspector" aria-live="polite"><button class="inspector-close" aria-label="Close landmark details">×</button><div class="eyebrow">LANDMARK INSPECTOR</div><h2></h2><div class="inspector-grid"></div><p></p><div class="campus-links"></div></section>
     <button class="mobile-controls campus-mobile" aria-expanded="false">Controls</button>
@@ -71,13 +73,14 @@ export function createCampus(host){
   renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFShadowMap;
   renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.outputColorSpace=THREE.SRGBColorSpace;
   viewport.appendChild(renderer.domElement);
-  const scene=new THREE.Scene();scene.background=new THREE.Color(0xb9cbd4);
+  const scene=new THREE.Scene(),surfaces=createCampusMaterials();
+  createDaylight(renderer,scene);
   const camera=new THREE.PerspectiveCamera(49,1,.5,3000);
   const controls=new OrbitControls(camera,renderer.domElement);controls.maxDistance=1200;controls.minDistance=12;controls.maxPolarAngle=Math.PI*.48;
-  const ambient=new THREE.HemisphereLight(0xe8f2ff,0x7c7960,2.2);scene.add(ambient);
+  const ambient=new THREE.HemisphereLight(0xd8eaff,0xa59b79,1.0);scene.add(ambient);
   const sun=new THREE.DirectionalLight(0xfff4df,3);sun.castShadow=true;
-  Object.assign(sun.shadow.camera,{left:-400,right:400,top:350,bottom:-350,near:1,far:1200});sun.shadow.mapSize.set(1024,1024);sun.shadow.bias=-.0005;sun.target.position.set(-80,0,0);scene.add(sun,sun.target);
-  const base=new THREE.Mesh(new THREE.BoxGeometry(850,4,540),material(0x859079));base.position.set(-100,-2.1,0);base.receiveShadow=true;scene.add(base);
+  Object.assign(sun.shadow.camera,{left:-400,right:400,top:350,bottom:-350,near:1,far:1200});sun.shadow.mapSize.set(1536,1536);sun.shadow.bias=-.00035;sun.shadow.normalBias=.25;sun.shadow.radius=2;sun.target.position.set(-80,0,0);scene.add(sun,sun.target);
+  const base=new THREE.Mesh(new THREE.PlaneGeometry(3500,3500),surfaces.base('surround'));const groundUV=base.geometry.attributes.uv;for(let i=0;i<groundUV.count;i++)groundUV.setXY(i,groundUV.getX(i)*3500,groundUV.getY(i)*3500);groundUV.needsUpdate=true;base.rotation.x=-Math.PI/2;base.position.set(-100,-.06,0);base.receiveShadow=true;scene.add(base);
   const buildings=new THREE.Group(),roads=new THREE.Group(),foliage=new THREE.Group();scene.add(buildings,roads,foliage);
   const labelPane=document.createElement('div');labelPane.className='campus-labels';viewport.append(labelPane);
   const entries=new Map(),labels=[],listButtons=new Map();
@@ -109,7 +112,7 @@ export function createCampus(host){
   function resize(){if(!active)return;const w=Math.max(1,viewport.clientWidth),h=Math.max(1,viewport.clientHeight);camera.aspect=w/h;camera.fov=THREE.MathUtils.radToDeg(2*Math.atan(Math.tan(THREE.MathUtils.degToRad(49/2))*Math.max(1,1.45/camera.aspect)));camera.updateProjectionMatrix();renderer.setSize(w,h,false);requestDraw();}
   window.addEventListener('resize',resize);controls.addEventListener('change',requestDraw);
   function paintHighlights(){
-    for(const [id,e] of entries){e.mesh.material.emissive.set(id===selected?0x916900:id===hovered?0x554500:0x000000);e.mesh.material.emissiveIntensity=.48;listButtons.get(id)?.classList.toggle('active',id===selected);}
+    for(const [id,e] of entries){if(e.outline)e.outline.visible=id===selected||id===hovered;e.mesh.material.emissive.set(id===selected?0x916900:id===hovered?0x554500:0x000000);e.mesh.material.emissiveIntensity=.48;listButtons.get(id)?.classList.toggle('active',id===selected);}
     requestDraw();
   }
   const inspector=$('.campus-inspector');
@@ -132,7 +135,7 @@ export function createCampus(host){
   inspector.querySelector('button').onclick=()=>inspect(null);
   function jump(p){
     const t=entries.get(p.target)?.center||{x:-95,z:0};
-    const y=p.target==='towers'?30:4;controls.target.set(t.x,y,t.z);
+    const y=p.y??(p.target==='towers'?30:4);controls.target.set(t.x,y,t.z);
     camera.position.set(t.x+p.offset[0],y+p.offset[1],t.z+p.offset[2]);controls.update();requestDraw();
   }
   for(const p of presets){const b=document.createElement('button');b.className='camera-button';b.textContent=p.name;b.onclick=()=>jump(p);$('.campus-presets').append(b);}
@@ -146,25 +149,24 @@ export function createCampus(host){
       const anchor=point(lm.lon,lm.lat),pts=el?coords(el).slice(0,-1):rect(anchor,lm.size);
       const center=el?{x:pts.reduce((s,p)=>s+p.x,0)/pts.length,z:pts.reduce((s,p)=>s+p.z,0)/pts.length}:anchor;
       const geo=polygon(pts,lm.height);
-      const mesh=new THREE.Mesh(geo,material(palette[lm.kind],lm.kind==='tower'?{roughness:.28,metalness:.35}:{side:THREE.DoubleSide}));
+      const mesh=new THREE.Mesh(geo,surfaces.building(lm));
       mesh.position.y=lm.height ? .20 : .09;mesh.castShadow=!!lm.height;mesh.receiveShadow=true;mesh.userData.id=lm.id;buildings.add(mesh);
-      // Distinct roof edges and horizontal articulation, not a count of actual floors.
+      // Selectable source footprint is preserved; all detail is interpretive.
       if(lm.height){
-        const edges=new THREE.LineSegments(new THREE.EdgesGeometry(geo),new THREE.LineBasicMaterial({color:lm.kind==='tower'?0x243f49:0x766c59,transparent:true,opacity:.55}));edges.position.y=mesh.position.y;buildings.add(edges);
-        const bands=lm.kind==='tower'?12:lm.kind==='library'?3:2;
-        for(let i=1;i<=bands;i++){
-          const y=lm.height*i/(bands+1)+.2;
-          const path=[...pts,pts[0]].map(p=>new THREE.Vector3(p.x,y,p.z));
-          buildings.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(path),new THREE.LineBasicMaterial({color:lm.kind==='tower'?0xc2e4e8:0x706b61,transparent:true,opacity:.65})));
-        }
+        const roof=new THREE.Mesh(polygon(pts,0),surfaces.base('roof'));
+        roof.position.y=lm.height+.218;roof.receiveShadow=true;buildings.add(roof);
+        decorateBuilding(buildings,pts,lm,surfaces);
       }
-      entries.set(lm.id,{lm,mesh,center,sourced:!!el,way:el?.id});if(el)matched++;
+      else if(lm.id==='court'){roads.add(ribbon([...pts,pts[0]],2.2,surfaces.base('pavers'),.12));addCourtPlanting(foliage,pts);}
+      const outline=new THREE.LineSegments(new THREE.EdgesGeometry(geo),new THREE.LineBasicMaterial({color:0xe8b754,depthTest:false,transparent:true,opacity:.86}));
+      outline.position.y=mesh.position.y+.04;outline.visible=false;outline.renderOrder=10;buildings.add(outline);
+      entries.set(lm.id,{lm,mesh,outline,center,sourced:!!el,way:el?.id});if(el)matched++;
       addLabel(lm.short,center.x,lm.height+4,center.z,()=>inspect(lm.id));
     }
     // Secondary context is only added from mapped building polygons. Keep the
     // academic landmarks visually dominant and avoid overlapping their proxies.
     const usedWays=new Set([...entries.values()].map(e=>e.way).filter(Boolean));
-    const contextMat=material(0x84908a);
+    const contextMat=surfaces.base('stone',{color:0xc2bdb0});
     let contextCount=0;
     for(const el of elements){
       if(contextCount>=100||el.type!=='way'||!el.tags?.building||usedWays.has(el.id)||!closedPolygon(el))continue;
@@ -181,13 +183,17 @@ export function createCampus(host){
     for(const c of corridors){
       const name=c.name.toLowerCase();
       const found=!c.path?elements.filter(e=>e.type==='way'&&e.tags?.highway&&(e.tags?.name||'').toLowerCase()===name&&e.geometry?.length>=2):[];
-      const mat=material(c.path?0xc8be9f:0x4e5658);
+      const mat=surfaces.base(c.path?'pavers':'asphalt');
       const routes=found.length?found.map(coords):[c.points.map(([lon,lat])=>point(lon,lat))];
       if(found.length)roadMatches++;
-      for(const route of routes)roads.add(ribbon(route,c.width,mat,c.path ? .16 : .12));
+      for(const route of routes){
+        if(!c.path)roads.add(ribbon(route,c.width+3,surfaces.base('pavers'),.07));
+        roads.add(ribbon(route,c.width,mat,c.path ? .16 : .12));
+        if(!c.path)addRoadMarkings(roads,route,c.width);
+      }
       if(!c.path){const route=routes[0],mid=route[Math.floor(route.length/2)];addLabel(c.name,mid.x,2,mid.z,null);}
     }
-    const pathMaterial=material(0xc8be9f);
+    const pathMaterial=surfaces.base('pavers');
     for(const el of elements.filter(e=>e.type==='way'&&['footway','pedestrian','path','steps'].includes(e.tags?.highway)&&e.geometry?.length>=2).slice(0,100))roads.add(ribbon(coords(el),2,pathMaterial,.17));
     // Stylized specimen trees, instanced to keep draw calls low.
     const treePoints=elements.filter(e=>e.type==='node'&&e.tags?.natural==='tree'&&Number.isFinite(e.lon)&&Number.isFinite(e.lat)).map(e=>point(e.lon,e.lat)).slice(0,150);
@@ -195,15 +201,10 @@ export function createCampus(host){
       // Illustrative planting around, not on, the ceremonial lawns.
       for(const id of ['court','chancellor']){const e=entries.get(id),[w,d]=e.lm.size;for(let i=0;i<9;i++)for(const side of [-1,1])treePoints.push({x:e.center.x+side*(w/2+7),z:e.center.z-d/2+i*d/8});}
     }
-    if(treePoints.length){
-      const trunk=new THREE.InstancedMesh(new THREE.CylinderGeometry(.55,.8,5,7),material(0x796047),treePoints.length);
-      const canopy=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1,1),material(0x42683a),treePoints.length),dummy=new THREE.Object3D();
-      treePoints.forEach((p,i)=>{dummy.position.set(p.x,2.5,p.z);dummy.scale.set(1,1,1);dummy.updateMatrix();trunk.setMatrixAt(i,dummy.matrix);const s=3.5+(i%5)*.5;dummy.position.y=6;dummy.scale.set(s,s*.82,s);dummy.updateMatrix();canopy.setMatrixAt(i,dummy.matrix);});
-      canopy.castShadow=true;trunk.castShadow=true;foliage.add(trunk,canopy);
-    }
+    if(treePoints.length)addTrees(foliage,treePoints);
     $('.campus-source').textContent=matched?`OSM · ${matched}/${landmarks.length} landmark footprints`:'Reference massing · approximate footprints';
     $('.campus-source').dataset.mode=matched?'live':'fallback';
-    $('.campus-confidence').textContent=`${matched}/${landmarks.length} landmarks and ${roadMatches}/4 road corridors use OSM geometry. Remaining shapes, widths and paths are approximate. Secondary building heights are stylized. ${treePoints.length&&elements.some(e=>e.type==='node'&&e.tags?.natural==='tree')?'Mapped tree locations; canopies stylized.':'Tree planting illustrative.'}`;
+    $('.campus-confidence').textContent=`${matched}/${landmarks.length} landmarks and ${roadMatches}/4 road corridors use OSM geometry. Remaining shapes, widths and paths are approximate. Secondary building heights are stylized. ${treePoints.length&&elements.some(e=>e.type==='node'&&e.tags?.natural==='tree')?'Mapped tree locations; canopies stylized.':'Tree planting and formal hedges illustrative.'}`;
     if(selected)inspect(selected);requestDraw();
   }
   function pick(e){
@@ -218,8 +219,8 @@ export function createCampus(host){
   renderer.domElement.addEventListener('pointerleave',()=>{hovered=null;start=null;paintHighlights();});
   host.querySelectorAll('[data-layer]').forEach(el=>el.onchange=()=>{if(el.dataset.layer==='labels')labelVisible=el.checked;else if(el.dataset.layer==='roads')roads.visible=el.checked;else foliage.visible=el.checked;requestDraw();});
   function lighting(i){
-    const states=[['Morning',-300,170,-170,0xffe1af,2.6],['Midday',80,420,-60,0xfff4df,3.1],['Golden Hour',260,95,180,0xffb571,3.4]];
-    const [name,x,y,z,color,intensity]=states[i];sun.position.set(x,y,z);sun.color.set(color);sun.intensity=intensity;$('.campus-time').textContent=name;requestDraw();
+    const states=[['Morning',-300,170,-170,0xffe1af,2.6],['Midday',120,360,-110,0xfff4df,2.7],['Golden Hour',260,95,180,0xffb571,3.4]];
+    const [name,x,y,z,color,intensity]=states[i];sun.position.set(x,y,z);sun.color.set(color);sun.intensity=intensity;ambient.intensity=[.85,1,.55][i];scene.backgroundIntensity=[.86,1,.68][i];scene.environmentIntensity=[.62,.72,.49][i];renderer.toneMappingExposure=[.96,.94,.91][i];$('.campus-time').textContent=name;requestDraw();
   }
   $('.campus-light').oninput=e=>lighting(Number(e.target.value));
   $('.campus-mobile').onclick=()=>{const open=$('.campus-controls').classList.toggle('mobile-open');$('.campus-mobile').setAttribute('aria-expanded',String(open));};
