@@ -159,14 +159,15 @@ export function addTrees(group,points){
   }
   batch(group,new THREE.CylinderGeometry(.48,1,1,7),new THREE.MeshStandardMaterial({color:0xffffff,roughness:1}),trunks);
   batch(group,new THREE.CylinderGeometry(.55,1,1,6),new THREE.MeshStandardMaterial({color:0xffffff,roughness:1}),branches);
-  const canopy=new THREE.IcosahedronGeometry(1,2),pos=canopy.attributes.position;
+  const canopy=new THREE.IcosahedronGeometry(1,3),pos=canopy.attributes.position,normals=canopy.attributes.normal;
   for(let i=0;i<pos.count;i++){
     const x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i);
     const rough=1+.095*Math.sin(21*x+13*z)*Math.cos(19*y-17*z);
     pos.setXYZ(i,x*rough,y*rough,z*rough);
+    // Keep smooth canopy shading but perturb normals for fine organic texture.
+    const n=new THREE.Vector3(x+.09*Math.sin(35*y),y+.09*Math.cos(31*z),z+.09*Math.sin(29*x)).normalize();normals.setXYZ(i,n.x,n.y,n.z);
   }
-  canopy.computeVertexNormals();
-  batch(group,canopy,new THREE.MeshStandardMaterial({color:0xffffff,roughness:1,flatShading:true}),crowns);
+  batch(group,canopy,new THREE.MeshStandardMaterial({color:0xffffff,roughness:1}),crowns);
 }
 export function addRoadMarkings(group,points,width){
   const items=[];

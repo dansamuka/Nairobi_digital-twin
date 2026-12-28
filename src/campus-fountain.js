@@ -17,7 +17,7 @@ function shapeStone(group,shape,depth,position,materials,rotation=0){
   for(let i=0;i<p.count;i++){
     const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
     const n=Math.sin(x*29+y*23+z*31)*Math.cos(y*19-z*17)*.026;
-    p.setZ(i,z+n);
+    p.setZ(i,depth*.5+(z-depth*.5)*(1+.15*Math.sin(x*1.3+y*.65)+.06*Math.cos(y*2.7))+n);
   }
   geo.computeVertexNormals();
   return add(group,geo,materials,position,rotation);
@@ -47,14 +47,14 @@ function birdShape(){
 }
 function basin(group,cx,cz,rx,rz,y,surfaces){
   // Low rounded rubble-stone coping with individual irregular blocks.
-  const wall=new THREE.MeshStandardMaterial({map:surfaces.maps.wetstone,color:0xd0c6af,roughness:.93,bumpMap:surfaces.maps.wetstone,bumpScale:.13});
+  const wall=new THREE.MeshStandardMaterial({map:surfaces.maps.stone,color:0xe1d4bd,roughness:.93,bumpMap:surfaces.maps.wetstone,bumpScale:.13});
   const rockGeo=new THREE.IcosahedronGeometry(1,1);
   const n=Math.ceil(Math.PI*(rx+rz)/.38),mesh=new THREE.InstancedMesh(rockGeo,wall,n),dummy=new THREE.Object3D();
   for(let i=0;i<n;i++){
     const a=i/n*Math.PI*2,wobble=1+.035*Math.sin(a*7);
     dummy.position.set(cx+rx*Math.cos(a)*wobble,y+.10,cz+rz*Math.sin(a)*wobble);
-    dummy.rotation.set(.16*Math.sin(i*1.7),-a,.12*Math.cos(i*2.1));dummy.scale.set(.27+.035*Math.sin(i),.28+.04*Math.cos(i),.35);dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix);
-    mesh.setColorAt(i,new THREE.Color().setHSL(.10+.018*Math.sin(i*2.9),.20,.47+.12*Math.cos(i*3.9)));
+    dummy.rotation.set(.16*Math.sin(i*1.7),-a,.12*Math.cos(i*2.1));dummy.scale.set(.29+.05*Math.sin(i),.19+.05*Math.cos(i),.36);dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix);
+    mesh.setColorAt(i,new THREE.Color().setHSL(.10+.018*Math.sin(i*2.9),.11,.79+.15*Math.cos(i*3.9)));
   }
   mesh.castShadow=true;mesh.receiveShadow=true;group.add(mesh);
   const geometry=new THREE.CircleGeometry(1,96);geometry.rotateX(-Math.PI/2);geometry.scale(rx*.97,1,rz*.97);
@@ -69,8 +69,8 @@ function basin(group,cx,cz,rx,rz,y,surfaces){
 }
 function stream(group,start,end){
   const curve=new THREE.QuadraticBezierCurve3(new THREE.Vector3(...start),new THREE.Vector3(start[0]+.1,(start[1]+end[1])*.50,start[2]+.29),new THREE.Vector3(...end));
-  const mat=new THREE.MeshPhysicalMaterial({color:0xd1e6e9,transparent:true,opacity:.55,roughness:.14,metalness:.15,clearcoat:1,depthWrite:false});
-  const m=add(group,new THREE.TubeGeometry(curve,14,.021,5,false),mat,[0,0,0]);m.castShadow=false;
+  const mat=new THREE.MeshPhysicalMaterial({color:0xd1e6e9,transparent:true,opacity:.39,roughness:.14,metalness:.15,clearcoat:1,depthWrite:false});
+  const m=add(group,new THREE.TubeGeometry(curve,18,.012,5,false),mat,[0,0,0]);m.castShadow=false;
 }
 export function addFountain(group,center,surfaces){
   const obj=new THREE.Group();obj.position.set(center.x,.11,center.z);obj.rotation.y=-.13;group.add(obj);
@@ -78,14 +78,24 @@ export function addFountain(group,center,surfaces){
   basin(obj,-2.18,0,3.65,2.75,.15,surfaces);basin(obj,3.38,.40,2.54,2.22,.0,surfaces);
   const sc=surfaces.base('sculpture',{roughness:.89,bumpMap:surfaces.maps.sculpture,bumpScale:.13});
   const grey=surfaces.base('wetstone',{color:0xd4d2c8,roughness:.92,bumpMap:surfaces.maps.wetstone,bumpScale:.16});
-  shapeStone(obj,tallShape(),.39,[-2.58,.31,-.12],sc,-.10);
-  shapeStone(obj,birdShape(),.40,[2.16,.22,.06],grey,.07);
+  shapeStone(obj,tallShape(),.60,[-2.58,.31,-.22],sc,-.10);
+  shapeStone(obj,birdShape(),.56,[2.16,.22,-.03],grey,.07);
+  // Low-relief stone insets evoke the monument's weathered animal mosaic.
+  // Locations are interpreted from the front view, not a traced engraving.
+  const chips=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1,0),new THREE.MeshStandardMaterial({color:0xb89572,roughness:.98}),54);
+  const dummy=new THREE.Object3D();
+  for(let i=0;i<54;i++){
+    const row=Math.floor(i/6),col=i%6,yy=.50+row*.115,xx=-2.87+col*.095+.025*Math.sin(i*3.2);
+    dummy.position.set(xx,yy,.46+.018*Math.sin(i*1.7));dummy.scale.set(.045+.012*Math.sin(i),.052,.028);dummy.rotation.set(0,0,i*1.73);dummy.updateMatrix();
+    chips.setMatrixAt(i,dummy.matrix);chips.setColorAt(i,new THREE.Color().setHSL(.09,.20,.63+.14*Math.sin(i*2.9)));
+  }
+  obj.add(chips);
   // Stone plinths remain partially submerged.
   add(obj,new THREE.BoxGeometry(2.55,.19,.85),surfaces.base('wetstone'),[-2.40,.24,.18]);
   add(obj,new THREE.BoxGeometry(2.42,.15,.69),surfaces.base('wetstone'),[2.16,.15,.31]);
   // A small brass-coloured plaque, intentionally with no invented inscription.
   add(obj,new THREE.BoxGeometry(.34,.21,.025),new THREE.MeshStandardMaterial({color:0xae8648,metalness:.65,roughness:.49}),[-1.53,1.26,.40]);
-  for(let i=0;i<9;i++)stream(obj,[-1.22+i*.10,3.91-i*.038,.37],[-1.20+i*.13,.28,.90+.09*Math.sin(i)]);
+  for(let i=0;i<17;i++)stream(obj,[-1.22+i*.052,3.91-i*.021,.48+.016*Math.sin(i)],[-1.20+i*.065,.28,.90+.11*Math.sin(i*2.2)]);
   for(let i=0;i<4;i++)stream(obj,[.76+i*.10,.50,.24],[.88+i*.10,.12,.75]);
   obj.traverse(o=>{if(o.isMesh)o.userData.id='fountain';});
   return obj;

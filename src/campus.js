@@ -20,6 +20,7 @@ function closedPolygon(el){
 function rect(center,size){
   const [w,d]=size;return [[-w/2,-d/2],[w/2,-d/2],[w/2,d/2],[-w/2,d/2]].map(([x,z])=>({x:center.x+x,z:center.z+z}));
 }
+function oval(center,size){return Array.from({length:48},(_,i)=>({x:center.x+size[0]*.5*Math.cos(i*Math.PI/24),z:center.z+size[1]*.5*Math.sin(i*Math.PI/24)}));}
 function ribbon(points,width,mat,y=.14){
   const group=new THREE.Group();
   for(let i=1;i<points.length;i++){
@@ -149,7 +150,7 @@ export function createCampus(host){
     for(const lm of landmarks){
       const el=lm.ways.map(id=>wayMap.get(id)).find(closedPolygon)||elements.find(e=>e.type==='way'&&lm.match?.test(e.tags?.name||'')&&closedPolygon(e));
       const fountainNode=lm.kind==='fountain'?elements.find(e=>e.type==='node'&&e.tags?.amenity==='fountain'&&lm.match.test(e.tags?.name||'')&&Number.isFinite(e.lat)&&Number.isFinite(e.lon)):null;
-      const anchor=fountainNode?point(fountainNode.lon,fountainNode.lat):point(lm.lon,lm.lat),pts=el?coords(el).slice(0,-1):rect(anchor,lm.size);
+      const anchor=fountainNode?point(fountainNode.lon,fountainNode.lat):point(lm.lon,lm.lat),pts=el?coords(el).slice(0,-1):lm.kind==='fountain'?oval(anchor,[lm.size[0]+1,lm.size[1]+1]):rect(anchor,lm.size);
       const center=el?{x:pts.reduce((s,p)=>s+p.x,0)/pts.length,z:pts.reduce((s,p)=>s+p.z,0)/pts.length}:anchor;
       const geo=polygon(pts,lm.height);
       const mesh=new THREE.Mesh(geo,lm.kind==='fountain'?surfaces.base('pavers'):surfaces.building(lm));
