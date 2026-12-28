@@ -10,7 +10,7 @@ import { lightState } from './realism.js';
 const vertexShader = 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }';
 const halton = (i, b) => { let f = 1, r = 0; while (i > 0) { f /= b; r += f * (i % b); i = Math.floor(i / b); } return r; };
 
-export function createProgressiveRenderer({ renderer, scene, camera, sun, controls, onPresent = () => {}, minShadow = 150 }) {
+export function createProgressiveRenderer({ renderer, scene, camera, sun, controls, onPresent = () => {}, minShadow = 150, overlay = null }) {
   const gl = renderer.getContext();
   const floatOk = !!gl.getExtension('EXT_color_buffer_float');
   const halfOk = floatOk || !!gl.getExtension('EXT_color_buffer_half_float');
@@ -19,6 +19,8 @@ export function createProgressiveRenderer({ renderer, scene, camera, sun, contro
   const accumulationType = floatOk ? THREE.FloatType : THREE.HalfFloatType;
   const plain = { depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, type: accumulationType };
   const colour = halfOk ? new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }) : null;
+  // Depth of the still scene, kept so that moving traffic passes behind buildings.
+  if (colour && overlay) { colour.depthTexture = new THREE.DepthTexture(1, 1); colour.depthTexture.type = THREE.UnsignedIntType; }
   const still = halfOk ? new THREE.WebGLRenderTarget(1, 1, { ...plain, type: THREE.HalfFloatType }) : null;
   let previous = halfOk ? new THREE.WebGLRenderTarget(1, 1, plain) : null, next = halfOk ? new THREE.WebGLRenderTarget(1, 1, plain) : null;
   const blend = new FullScreenQuad(new THREE.ShaderMaterial({
@@ -27,8 +29,9 @@ export function createProgressiveRenderer({ renderer, scene, camera, sun, contro
     fragmentShader: 'varying vec2 vUv; uniform sampler2D a,b; uniform float k; void main(){ gl_FragColor=vec4(mix(texture2D(a,vUv).rgb,min(max(texture2D(b,vUv).rgb,0.),vec3(12.)),k),1.); }'
   }));
   const output = new FullScreenQuad(new THREE.ShaderMaterial({
-    uniforms: { a: { value: null }, b: { value: null }, k: { value: 0 } }, vertexShader, depthTest: false, depthWrite: false,
-    fragmentShader: `varying vec2 vUv; uniform sampler2D a,b; uniform float k;
+    uniforms: { a: { value: null }, b: { value: null }, k: { value: 0 }, d: { value: null } }, vertexShader,
+    depthTest: true, depthFunc: THREE.AlwaysDepth, depthWrite: true,
+    fragmentShader: `varying vec2 vUv; uniform sampler2D a,b; uniform float k; ${overlay ? 'uniform highp sampler2D d;' : ''}
       float n(vec2 p){ return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715)))); }
       void main(){ vec3 c=mix(min(texture2D(a,vUv).rgb,vec3(12.)),texture2D(b,vUv).rgb,k);
         vec2 q=vUv-.5; c*=1.-dot(q,q)*.34;
@@ -36,12 +39,13 @@ export function createProgressiveRenderer({ renderer, scene, camera, sun, contro
         gl_FragColor=vec4(c,1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
-        gl_FragColor.rgb+=(n(gl_FragCoord.xy)-.5)/255.; }`
+        gl_FragColor.rgb+=(n(gl_FragCoord.xy)-.5)/255.;
+        ${overlay ? 'gl_FragDepth=texture2D(d,vUv).r;' : ''} }`
   }));
 
   const daylight = { direction: new THREE.Vector3(.3, .8, -.3), color: new THREE.Color(1, 1, 1), intensity: 3, sky: new THREE.Color(.75, .86, 1), skyIntensity: 1, fill: .34 };
   const direction = new THREE.Vector3(), tangent = new THREE.Vector3(), bitangent = new THREE.Vector3(), fitted = { x: Infinity, z: 0, size: 0 };
-  let sample = 0, timer = 0, frame = 0, width = 1, height = 1, enabled = true, slow = 0;
+  let sample = 0, timer = 0, frame = 0, width = 1, height = 1, enabled = true, slow = 0, shown = 0, ready = false;
 
   function aim(dir) { sun.position.copy(sun.target.position).addScaledVector(dir, 720); sun.updateMatrixWorld(); sun.target.updateMatrixWorld(); }
   // Fit shadow texels to the area being viewed: sharp at the fountain, broad overhead.
@@ -57,13 +61,23 @@ export function createProgressiveRenderer({ renderer, scene, camera, sun, contro
     lightState.indirect.value = 1; lightState.directSpecular.value = 1; lightState.night.value = 0; camera.clearViewOffset();
     sun.color.copy(daylight.color); sun.intensity = daylight.intensity; aim(daylight.direction);
   }
-  function present(k) { output.material.uniforms.a.value = still.texture; output.material.uniforms.b.value = previous.texture; output.material.uniforms.k.value = k; renderer.setRenderTarget(null); output.render(renderer); }
+  function drawOverlay() {
+    if (!overlay?.visible) return;
+    const { indirect, directSpecular } = lightState, was = [indirect.value, directSpecular.value], shift = camera.view?.enabled ? { ...camera.view } : null;
+    indirect.value = directSpecular.value = 1; if (shift) camera.clearViewOffset();
+    renderer.autoClear = false; renderer.setRenderTarget(null); renderer.render(overlay, camera); renderer.autoClear = true;
+    [indirect.value, directSpecular.value] = was; if (shift) camera.setViewOffset(shift.fullWidth, shift.fullHeight, shift.offsetX, shift.offsetY, shift.width, shift.height);
+  }
+  function present(k) {
+    const u = output.material.uniforms; shown = k; ready = true; u.a.value = still.texture; u.b.value = previous.texture; u.k.value = k; if (overlay) u.d.value = colour.depthTexture;
+    renderer.setRenderTarget(null); output.render(renderer); drawOverlay();
+  }
   function stop() { clearTimeout(timer); cancelAnimationFrame(frame); timer = frame = 0; sample = 0; }
 
   function draw() {
     const wasRefining = sample > 0; stop(); delete renderer.domElement.dataset.refined; fit(); restore();
     if (wasRefining) renderer.shadowMap.needsUpdate = true;
-    if (!halfOk) { renderer.setRenderTarget(null); renderer.render(scene, camera); onPresent(); return; }
+    if (!halfOk) { renderer.setRenderTarget(null); renderer.render(scene, camera); drawOverlay(); onPresent(); return; }
     renderer.setRenderTarget(colour); renderer.render(scene, camera);
     blend.material.uniforms.a.value = blend.material.uniforms.b.value = colour.texture; blend.material.uniforms.k.value = 1;
     renderer.setRenderTarget(still); blend.render(renderer); present(0); onPresent();
@@ -96,13 +110,18 @@ export function createProgressiveRenderer({ renderer, scene, camera, sun, contro
     if (sample < limit && enabled) frame = requestAnimationFrame(refine);
     else { const done = sample; present(1); restore(); renderer.shadowMap.needsUpdate = true; frame = 0; sample = 0; renderer.domElement.dataset.refined = String(done); }
   }
+  // One step of moving traffic: reuse the still image and redraw only vehicles.
+  function animate() {
+    if (!enabled || !overlay) return;
+    if (!halfOk) draw(); else if (ready) present(shown);
+  }
   return {
-    draw, daylight,
+    draw, daylight, animate,
     setDaylight(values) { Object.assign(daylight, values); daylight.direction.normalize(); fitted.x = Infinity; },
     invalidate() { renderer.shadowMap.needsUpdate = true; },
     setSize(w, h) {
       const p = renderer.getPixelRatio(); width = Math.max(1, Math.floor(w * p)); height = Math.max(1, Math.floor(h * p));
-      if (halfOk) for (const t of [colour, still, previous, next]) t.setSize(width, height);
+      if (halfOk) { ready = false; for (const t of [colour, still, previous, next]) t.setSize(width, height); }
     },
     setEnabled(value) { enabled = value; if (!value) { const was = sample > 0; stop(); restore(); if (was) renderer.shadowMap.needsUpdate = true; } },
     get refining() { return sample > 0; }

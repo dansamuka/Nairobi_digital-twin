@@ -11,7 +11,7 @@ export const roofProfiles={
   library:{type:'double',label:'Brown sheeted wings around a white saw-tooth atrium roof',confidence:'Aerial-photo interpretation',source:'https://erepository.uonbi.ac.ke/items/ae4c210c-47f6-473c-a1e7-4b80bda6d713'},
   admin:{type:'folded',label:'Eight folded gables · green soffit · continuous pale zigzag fascia',confidence:'Photo-referenced · pitch and former library / administration identity inferred',source:'https://erepository.uonbi.ac.ke/server/api/core/bitstreams/08110ce3-2e25-49b8-a1e6-13c85d166618/content#page=2'},
   hyslop:{type:'hyslop',label:'Pale roof with a raised central clerestory, highest at mid-length',confidence:'Photo-referenced roofline and aerial appearance; pitch estimated',source:'https://humanresource.uonbi.ac.ke/'},
-  'science-theatre':{type:'science',label:'Two rounded low-profile roof lobes: pale shallow crown, darker recessed deck and continuous coping',confidence:'Aerial-photo interpretation; roof construction, split line, pitch and material estimates',source:'https://humanresource.uonbi.ac.ke/'}
+  'science-theatre':{type:'science',label:'Waisted roof dish behind a raised pale coping, with a mushroom vent and darker roofing at the flared end',confidence:'Photo-referenced from the campus aerial; levels estimated',source:'https://humanresource.uonbi.ac.ke/'}
 };
 
 export function roofFrame(points){
@@ -96,84 +96,6 @@ function inside(p,poly){
     const a=poly[i],b=poly[j];if((a.v>p.v)!==(b.v>p.v)&&p.u<(b.u-a.u)*(p.v-a.v)/(b.v-a.v)+a.u)yes=!yes;
   }return yes;
 }
-// A thin, continuous inward offset along the mapped rounded perimeter.
-// Mitred corners preserve the lobe shape without disconnected parapet boxes.
-export function scienceRoofInset(local,width=.36){
-  let cross=0;
-  for(let i=0;i<local.length;i++){
-    const a=local[i],b=local[(i+1)%local.length];cross+=a.u*b.v-b.u*a.v;
-  }
-  const sign=cross>=0?1:-1;
-  return local.map((p,i)=>{
-    const a=local[(i+local.length-1)%local.length],b=local[(i+1)%local.length];
-    const ux=p.u-a.u,uy=p.v-a.v,vx=b.u-p.u,vy=b.v-p.v;
-    const ul=Math.hypot(ux,uy),vl=Math.hypot(vx,vy);
-    if(ul<1e-8||vl<1e-8)return {...p};
-    const nx=-sign*uy/ul,ny=sign*ux/ul,mx=-sign*vy/vl,my=sign*vx/vl;
-    const k=width/Math.max(.34,1+nx*mx+ny*my);
-    return {u:p.u+k*(nx+mx),v:p.v+k*(ny+my)};
-  });
-}
-export function scienceRoofGeometry(points,y){
-  const frame=roofFrame(points);if(!frame)return null;
-  const {local,world,u0,u1,v0,v1}=frame,U=u1-u0,V=v1-v0,u=(u0+u1)/2,v=(v0+v1)/2;
-  const inner=scienceRoofInset(local,Math.min(.36,V*.035)),southAtU0=world(u0,v).z>world(u1,v).z,split=u0+U*.50;
-  const data={frame,inner,split,southAtU0,pale:[],dark:[],coping:[],wall:[],joint:[]};
-  for(const key of ['pale','dark','coping','wall','joint'])data[key+'UV']=[];
-  function push(key,p,h,axis){const w=world(p.u,p.v);data[key].push(w.x,h,w.z);data[key+'UV'].push(...(axis?[p[axis],h]:[p.u,p.v]));}
-  function tri(key,a,b,c,ha,hb,hc,top=true){
-    const cross=(b.u-a.u)*(c.v-a.v)-(b.v-a.v)*(c.u-a.u);
-    if(top&&Math.abs(cross)<1e-8)return;
-    if(top&&cross>0){[b,c]=[c,b];[hb,hc]=[hc,hb];}
-    const axis=top?null:Math.max(a.u,b.u,c.u)-Math.min(a.u,b.u,c.u)>Math.max(a.v,b.v,c.v)-Math.min(a.v,b.v,c.v)?'u':'v';
-    push(key,a,ha,axis);push(key,b,hb,axis);push(key,c,hc,axis);
-  }
-  // Continuous coping ring: exterior apron plus raised top and inner lip.
-  const rim=y+.41,low=y-.035,deck=y+.027;
-  for(let i=0;i<local.length;i++){
-    const j=(i+1)%local.length,a=local[i],b=local[j],c=inner[j],d=inner[i];
-    tri('coping',a,b,c,rim,rim,rim);tri('coping',a,c,d,rim,rim,rim);
-    tri('wall',a,b,b,low,low,rim,false);tri('wall',a,b,a,low,rim,rim,false);
-    tri('wall',d,c,c,deck,deck,rim,false);tri('wall',d,c,d,deck,rim,rim,false);
-  }
-  const tris=THREE.ShapeUtils.triangulateShape(inner.map(p=>new THREE.Vector2(p.u,p.v)),[]);
-  const paleHeight=p=>{
-    const across=THREE.MathUtils.clamp((p.v-v)/Math.max(.1,V*.5),-1,1);
-    return y+.105+.13*(1-across*across);
-  };
-  const darkHeight=p=>y+.029+.035*Math.abs((p.u-split)/Math.max(1,U*.5));
-  for(const ids of tris){
-    const source=ids.map(i=>inner[i]);
-    for(const side of [-1,1]){
-      const southern=(side<0)===southAtU0,key=southern?'pale':'dark',fn=southern?paleHeight:darkHeight;
-      const poly=clip(source,'u',split,side>0);
-      // Clip small cross-roof bands so a subtle shallow crown is represented
-      // by geometry, not invented steep roof sections or a normal-only effect.
-      const count=southern?8:1;
-      for(let k=0;k<count;k++){
-        let part=clip(poly,'v',v0+V*k/count,true);
-        part=clip(part,'v',v0+V*(k+1)/count,false);
-        if(part.length<3)continue;
-        for(let j=1;j+1<part.length;j++){
-          const a=part[0],b=part[j],c=part[j+1];tri(key,a,b,c,fn(a),fn(b),fn(c));
-        }
-      }
-    }
-    // A narrow pale transverse coping/reveal at the waist ties the lobes
-    // together. Clipping to the inset shape avoids a seam outside the roof.
-    const part=clip(clip(source,'u',split-.085,true),'u',split+.085,false);
-    for(let j=1;j+1<part.length;j++)tri('joint',part[0],part[j],part[j+1],y+.275,y+.275,y+.275);
-    for(let i=0;i<part.length;i++){
-      const a=part[i],b=part[(i+1)%part.length];
-      for(const side of [-1,1])if(Math.abs(a.u-split-side*.085)<1e-6&&Math.abs(b.u-split-side*.085)<1e-6&&Math.abs(b.v-a.v)>.001){
-        const fn=(side<0)===southAtU0?paleHeight:darkHeight;
-        tri('wall',a,b,b,fn(a),fn(b),y+.275,false);
-        tri('wall',a,b,a,fn(a),y+.275,y+.275,false);
-      }
-    }
-  }
-  return data;
-}
 export function addCampusRoof(group,points,lm,surfaces){
   const profile=roofProfiles[lm.id];if(!profile)return;
   const y=lm.height+.23,frame=roofFrame(points);if(!frame)return;
@@ -233,37 +155,6 @@ export function addCampusRoof(group,points,lm,surfaces){
       const fins=Math.round(U/1.15),fin=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),mk('ivory',{color:0xffffff}),fins),o=new THREE.Object3D();
       for(let i=0;i<fins;i++){const t=(i+.5)/fins,h=Math.max(.12,top(t)-y-.1),p=frame.world(u0+U*(.02+.96*t),v+e*.16);o.position.set(p.x,y+.1+h/2,p.z);o.rotation.y=frame.angle;o.scale.set(.34,h,.30);o.updateMatrix();fin.setMatrixAt(i,o.matrix);}
       fin.castShadow=fin.receiveShadow=true;group.add(fin);
-      break;
-    }
-    case 'science': {
-      // Aerial-derived two-part roof: pale gently crowned southern deck,
-      // weathered darker recessed northern deck, distinct raised edge.
-      const data=scienceRoofGeometry(points,y);if(!data)break;
-      const add=(key,material,name)=>{
-        const mesh=meshFrom(data[key],data[key+'UV'],material,group);
-        if(mesh)mesh.name=name;
-      };
-      const finish=key=>surfaces.science.material(key,{side:THREE.DoubleSide});
-      add('pale',finish('roofPale'),'Science Theatre pale shallow roof');
-      add('dark',finish('roofDark'),'Science Theatre dark recessed roof');
-      add('coping',finish('fascia'),'Science Theatre continuous rounded coping');
-      add('wall',finish('fascia'),'Science Theatre roof coping returns');
-      add('joint',finish('fascia'),'Science Theatre transverse roof joint');
-      const su=u+(data.southAtU0?-1:1)*U*.25;
-      if(bounded(su,v,1.6,1.6)){
-        // Small pale raised protrusion in the reference aerial; exact
-        // hardware type and dimensions are unverified.
-        const p=frame.world(su,v),cap=surfaces.science.material('fascia');
-        for(const [name,r0,r1,height,cy] of [
-          ['Roof protrusion base',.55,.68,.12,y+.29],
-          ['Roof protrusion shaft',.36,.42,.27,y+.45],
-          ['Roof protrusion rounded cap',.37,.45,.13,y+.64]
-        ]){
-          const vent=new THREE.Mesh(new THREE.CylinderGeometry(r0,r1,height,20),cap);
-          vent.name='Science Theatre '+name;vent.position.set(p.x,cy,p.z);
-          vent.castShadow=true;vent.receiveShadow=true;group.add(vent);
-        }
-      }
       break;
     }
     case 'folded': metal('u',7,1.75,'roofMetal');break;
