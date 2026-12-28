@@ -48,6 +48,18 @@ export function roadSpec(e){
   const width=special||(k==='primary'?(t.junction?9:8):k==='primary_link'?5.5:k==='secondary'?(t.oneway==='yes'?7:9):k==='unclassified'?(t.oneway==='yes'?7:8):k==='residential'?5.5:k==='service'?4.2:k==='pedestrian'?3:1.8);
   return {width,path:['footway','path','pedestrian','steps','cycleway'].includes(k),lanes:['primary','secondary','unclassified','primary_link'].includes(k),oneway:t.oneway==='yes'||t.junction==='roundabout'};
 }
+const RANGE=640; // context beyond this fades into haze
+export const near=p=>Math.hypot(p.x,p.z-120)<RANGE;
+/** Main carriageways for moving traffic, ending where the surroundings fade. */
+export function drivenRoads(){
+  const out=[];
+  for(const e of osmSnapshot.elements){
+    if(e.type!=='way'||!e.tags?.highway||e.tags.tunnel==='yes')continue;const spec=roadSpec(e);if(spec.path||!spec.lanes)continue;
+    const add=route=>{if(route.length>1)out.push({route,width:spec.width,oneway:spec.oneway,name:e.tags.name,ring:e.tags.junction==='roundabout',speed:e.tags.name==='Northern Bypass'?13:8});};
+    let run=[];for(const p of wayPoints(e))if(near(p))run.push(p);else{add(run);run=[];}add(run);
+  }
+  return out;
+}
 const church='https://mamlakahillchapelruaka.org/',facade=church+'wp-content/uploads/2026/10/youth-1.jpg',court=church+'wp-content/uploads/2026/12/55617766689_29e0bf95e4_o-scaled.jpg';
 export const landmarks=[
   {id:'auditorium',name:'Main auditorium',short:'Main auditorium',rect:'auditorium',h:9,use:'Sunday services at 9 am and 12 noon',position:'Digitised from overhead view',photo:'Front, side glazing and stage seen in church photos',notes:'White clear-span hall, about 50 by 28 m in plan. The stage, screens, trusses, curtains and glazed walls follow church photographs. The stage stands against the wall straight ahead of the main entrance, with the pool behind it. The number of rows, the aisles and exact spacing are indicative.',refs:[['Façade photograph',facade],['Stage photograph',church+'wp-content/uploads/2026/10/LADIES.jpg']]},

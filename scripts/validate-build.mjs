@@ -2,8 +2,9 @@
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const dist = new URL('../dist/', import.meta.url).pathname, html = readFileSync(join(dist, 'index.html'), 'utf8');
+const dist = fileURLToPath(new URL('../dist/', import.meta.url)), html = readFileSync(join(dist, 'index.html'), 'utf8');
 assert(!/importmap|preconnect/.test(html), 'Import map or preconnect left in the build');
 const refs = [...html.matchAll(/<(?:script|link|img)\b[^>]*?(?:src|href)="([^"]+)"/g)].map(m => m[1]);
 assert(refs.some(r => r.endsWith('.js')) && refs.some(r => r.endsWith('.css')), 'Script or stylesheet missing');

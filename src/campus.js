@@ -4,17 +4,21 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { landmarks, corridors, presets } from './campus-data.js';
 
 import { createCampusMaterials, decorateBuilding, addTrees } from './campus-visuals.js';
-import { createSkyKit, buildPalms, enhance, enhanceTree, facadeMaterial, tagBuilding, wallColor, buildingSeed } from './realism.js';
+import { seededRandom, createSkyKit, buildPalms, enhance, enhanceTree, facadeMaterial, tagBuilding, wallColor, buildingSeed } from './realism.js';
 import { createProgressiveRenderer } from './campus-render.js';
-import { addArchitecture, architecture, contextArchitecture } from './campus-architecture.js';
+import { addArchitecture, addFrontages, architecture, contextArchitecture, contextNames } from './campus-architecture.js';
+import { lanesideParking, civilForecourt } from './campus-precinct.js';
 import {publicRealmPlan,addPublicRealm,distanceToRoute,addBelowGradeOverlay} from './campus-public-realm.js';
 import {contextReferences,contextColor,contextStyle,polygonGeometry,addContextRoof,addChapel,addAnniversary,addTheatreMarquee} from './campus-context.js';
 import { addCampusLife, addTurf } from './campus-life.js';
+import { createTrafficLayer } from './campus-traffic.js';
 import { addCampusRoof, roofProfiles } from './campus-roofs.js';
 import { addFountain, fountainReference } from './campus-fountain.js';
 import { addScienceBuilding, scienceProfiles } from './campus-science.js';
 import {administrationProfile} from './campus-administration.js';
 import {addEntrance, entranceProfiles, resolveEntrance, customBridgeWays} from './campus-entrances.js';
+import {createInteriorView} from './campus-interior-view.js';
+import './campus-interiors.css';
 const architecturalProfiles={...scienceProfiles,admin:administrationProfile,...entranceProfiles};
 import { spatialSnapshot, projectPoint, resolveLandmark, isRing, ringPoints, polygonCentroid, sourceUrl, sourceHeight, contextBuildings, pointInPolygon, wayPoints } from './campus-spatial.js';
 const polygon=polygonGeometry;
@@ -26,8 +30,13 @@ function clearGroup(group){
 }
 // Photo-proportioned heights where OSM has none; mapped heights always win.
 function architectureHeight(el){
-  const mapped=sourceHeight(el),photo={1302548201:13.6,1302548202:15,79418625:10.8}[el.id];
-  return photo&&mapped.description==='Illustrative height'?{height:photo,description:photo+' m · estimated from photographs'}:mapped;
+  const mapped=sourceHeight(el),photo={1302548201:13.6,1302548202:15,79418625:10.8,244282966:17.6,125224209:10.6,248966938:7.4,248966923:6.6,248966962:4.2,244282776:4.6,248965907:3.6,239939615:10.4,445860811:3.2,1302554836:3.2,445860804:3.2,1199232523:3,1199232524:3}[el.id];
+  // Untagged kiosks and guardrooms are single-storey, not two-storey blocks.
+  if(mapped.description==='Illustrative height'&&el.tags?.building!=='carport'&&!photo&&isRing(el)){
+    const p=ringPoints(el);let area=0;p.forEach((a,i)=>{const b=p[(i+1)%p.length];area+=a.x*b.z-b.x*a.z;});
+    if(Math.abs(area)/2<62)return {height:3,description:'Illustrative single storey'};
+  }
+  return photo&&mapped.description==='Illustrative height'?{height:photo,description:photo+' m · estimated by proportion'}:mapped;
 }
 export function createCampus(host){
   host.innerHTML=`<div class="app-shell campus-shell">
@@ -40,10 +49,22 @@ export function createCampus(host){
       <label class="toggle-row"><input type="checkbox" data-layer="underground"> Below-grade paths <span class="muted-note">map overlay</span></label>
       <label class="toggle-row"><input type="checkbox" data-layer="foliage" checked> Foliage</label>
       <label class="toggle-row"><input type="checkbox" data-layer="life" checked> Vehicles &amp; people <span class="muted-note">illustrative</span></label>
+      <label class="toggle-row"><input type="checkbox" class="campus-traffic" checked> Moving traffic</label>
       <div class="separator"></div><div class="panel-title">Lighting</div><label class="control-row"><span>Time of day <strong class="campus-time">Midday</strong></span><input aria-label="Campus lighting time" type="range" min="0" max="2" step="1" value="1" class="campus-light"></label>
       <div class="campus-note">Morning · Midday · Golden Hour</div><div class="separator"></div><div class="panel-title">Data confidence</div><div class="campus-note campus-confidence">Loading reviewed OpenStreetMap geometry.</div><p class="campus-note">Mapped outlines and source IDs are retained offline. Building identity and heights are graded separately from map position. <a href="https://www.openstreetmap.org/#map=17/-1.2791/36.8148" target="_blank" rel="noopener noreferrer">Compare on OpenStreetMap</a>.</p>
     </aside>
     <section class="inspector glass-panel hidden campus-inspector" aria-live="polite"><button class="inspector-close" aria-label="Close landmark details">×</button><div class="eyebrow">LANDMARK INSPECTOR</div><h2></h2><div class="inspector-grid"></div><p></p><div class="campus-links"></div></section>
+    <aside class="campus-interior glass-panel" aria-label="Interior explorer" hidden>
+      <button class="interior-back camera-button" type="button">Back to campus</button>
+      <div class="control-row"><span><label for="interior-building">Building</label></span><select id="interior-building" name="interior-building"></select></div>
+      <div class="control-row"><span><label for="interior-floor">Floor</label></span><select id="interior-floor" name="interior-floor"></select></div>
+      <div class="control-row"><span><label for="interior-view">View</label></span><select id="interior-view" name="interior-view"></select></div>
+      <details class="interior-sources"><summary>Model accuracy and sources</summary>
+        <p class="campus-note interior-detail" aria-live="polite"></p>
+        <p class="campus-note">Room dimensions, exact partition positions and furniture placement are approximate.</p>
+        <div class="campus-links"></div>
+      </details>
+    </aside>
     <button class="mobile-controls campus-mobile" aria-expanded="false">Controls</button>
     <footer class="footer-note">Campus reference model · WGS84 to UTM 37S · © OpenStreetMap contributors · snapshot 2026-12-28 · ODbL 1.0.</footer>
   </div>`;
@@ -65,16 +86,26 @@ export function createCampus(host){
   sun.shadow.mapSize.set(2048,2048);sun.shadow.bias=-.0003;sun.shadow.normalBias=.12;sun.shadow.radius=1.5;scene.add(sun,sun.target);
   const base=new THREE.Mesh(new THREE.PlaneGeometry(16000,16000),surfaces.base('surround'));const groundUV=base.geometry.attributes.uv;for(let i=0;i<groundUV.count;i++)groundUV.setXY(i,groundUV.getX(i)*16000,groundUV.getY(i)*16000);groundUV.needsUpdate=true;base.rotation.x=-Math.PI/2;base.position.set(-100,-.06,0);base.receiveShadow=true;base.renderOrder=-30;scene.add(base);
   const buildings=new THREE.Group(),roads=new THREE.Group(),foliage=new THREE.Group(),landscape=new THREE.Group(),life=new THREE.Group(),underground=new THREE.Group();underground.visible=false;scene.add(landscape,buildings,roads,foliage,life,underground);
-  const view=createProgressiveRenderer({renderer,scene,camera,sun,controls,onPresent:placeLabels});
+  let active=false;
+  const traffic=createTrafficLayer({isActive:()=>active&&!interior.active});
+  const view=createProgressiveRenderer({renderer,scene,camera,sun,controls,onPresent:placeLabels,overlay:traffic.scene});traffic.attach(view);
+  const interior=createInteriorView(host,camera,controls,renderer,{
+    onEnter(){view.setEnabled(false);},
+    onExit(){view.setEnabled(active);view.invalidate();requestDraw();traffic.run();},
+    redraw:requestDraw,
+  });
   const labelPane=document.createElement('div');labelPane.className='campus-labels';viewport.append(labelPane);
   const entries=new Map(),labels=[],listButtons=new Map();
-  let active=false,pending=false,selected=null,hovered=null,labelVisible=true;
+  let pending=false,selected=null,hovered=null,labelVisible=true;
   const pointer=new THREE.Vector2(),ray=new THREE.Raycaster(),vec=new THREE.Vector3();
   function addLabel(name,x,y,z,click,road=false){
     const el=document.createElement(click?'button':'span');el.className='campus-label'+(click?'':' road-label');el.textContent=name;if(click)el.onclick=click;labelPane.append(el);labels.push({el,x,y,z,road:road||!click});
   }
   function draw(){
-    pending=false;if(active)view.draw();
+    pending=false;
+    if(!active)return;
+    if(interior.active)interior.draw();
+    else view.draw();
   }
   function placeLabels(){
     const w=viewport.clientWidth,h=viewport.clientHeight;
@@ -95,17 +126,23 @@ export function createCampus(host){
   }
   function requestDraw(){if(active&&!pending){pending=true;requestAnimationFrame(draw);}}
   function resize(){if(!active)return;const w=Math.max(1,viewport.clientWidth),h=Math.max(1,viewport.clientHeight);camera.aspect=w/h;camera.fov=THREE.MathUtils.radToDeg(2*Math.atan(Math.tan(THREE.MathUtils.degToRad(49/2))*Math.max(1,1.45/camera.aspect)));camera.updateProjectionMatrix();renderer.setSize(w,h,false);view.setSize(w,h);requestDraw();}
-  window.addEventListener('resize',resize);controls.addEventListener('change',()=>{if(camera.position.y<1.7){camera.position.y=1.7;camera.lookAt(controls.target);}requestDraw();});
+  window.addEventListener('resize',resize);controls.addEventListener('change',()=>{const minimum=interior.active ? .45 : 1.7;if(camera.position.y<minimum){camera.position.y=minimum;camera.lookAt(controls.target);}requestDraw();});
   function paintHighlights(){
     for(const [id,e] of entries){if(e.outline)e.outline.visible=id===selected||id===hovered;e.mesh.material.emissive.set(id===selected?0x916900:id===hovered?0x554500:0x000000);e.mesh.material.emissiveIntensity=.48;listButtons.get(id)?.classList.toggle('active',id===selected);}
     requestDraw();
   }
   const inspector=$('.campus-inspector');
+  const enter=document.createElement('button');
+  enter.type='button';enter.className='primary-button interior-enter';enter.textContent='Explore interior';enter.hidden=true;
+  inspector.querySelector('h2').after(enter);
   function inspect(id){
     selected=id;paintHighlights();
     if(!id||!entries.has(id)){inspector.classList.add('hidden');return;}
     const e=entries.get(id),lm=e.lm,roof=roofProfiles[id],arch=architecture[id],science=architecturalProfiles[id],contextRef=contextReferences[e.source.id];
     inspector.querySelector('h2').textContent=lm.name;
+    const interiorId=id==='osm-1408833838'?'towers':id;
+    enter.hidden=interiorId!=='towers'&&interiorId!=='library';
+    enter.onclick=enter.hidden?null:()=>interior.open(interiorId,enter);
     const grid=inspector.querySelector('.inspector-grid');grid.replaceChildren();
     const confidence={mapped:'Named OSM outline', 'mapped-part':'Mapped tower part · relation 19280751','inferred-identity':'Mapped outline · identity inferred','inferred-point':'Mapped fountain point · identity inferred','inferred-gateway':'Mapped driveway · gate position inferred','mapped-route':'Mapped bridge route',context:'Mapped context outline'}[e.confidence]||'Mapped outline';
     for(const [k,v] of [['Primary use',lm.fn],['Era / context',lm.era],['Location',confidence],['Map source',e.source.type+' '+e.source.id+' · snapshot '+spatialSnapshot.metadata.extracted],...(contextRef?[['Architecture',contextRef.summary],['Model confidence','Photo-referenced exterior interpretation']]:[]),['Geometry',lm.geometryLabel||(e.source.type==='way'?'Mapped outline':'Point only · basin shape illustrative')],['Height',lm.heightLabel||(lm.height?lm.id==='towers'?'66 m · OSM reported':lm.id==='library'?'20 m · OSM reported':'Estimated · not measured':lm.kind==='fountain'?'Sculpture · unmeasured':'Landscape')],...(arch?[['Architecture',arch.summary],['Model confidence',arch.confidence]]:science?[['Architecture',science.architecture],...(science.artwork?[['Artwork',science.artwork]]:[]),['Model confidence',science.confidence]]:[]),...(roof?[['Roof form',roof.label],['Roof confidence',roof.confidence]]:lm.kind==='fountain'?[['Replica fidelity',fountainReference.confidence]]:[])]){
@@ -184,7 +221,7 @@ export function createCampus(host){
       const pts=ringPoints(el),center=polygonCentroid(pts),t=el.tags||{};
       let {height,description}=architectureHeight(el);
       if(el.id===79689255){height=12.5;description='12.5 m · visually proportioned chapel apex';}
-      const isRoof=['roof','carport'].includes(t.building),name=el.id===1408833838?'UoN Towers podium':el.id===245262295?'Fairmont The Norfolk':t.name;
+      const isRoof=['roof','carport'].includes(t.building),name=contextNames[el.id]||(el.id===245262295?'Fairmont The Norfolk':t.name);
       const style=contextStyle(el,height),wallHeight=Math.max(.4,style.eaves-style.min);
       const geo=polygon(pts,isRoof?.28:wallHeight,el.holes),named=!!name&&!namedAlready.has(name);
       if(named)namedAlready.add(name);
@@ -213,7 +250,7 @@ export function createCampus(host){
         // inherit highlight tint from the selected building.
         if(!isRoof)mesh.material=facadeMaterial();
         else mesh.material=surfaces.base('roof');
-        const id='osm-'+el.id,ref=contextReferences[el.id],lm={id,name,short:name,fn:el.id===1408833838?'Lower tower podium':t.amenity==='restaurant'?'Catering':isRoof?'Covered pavilion':t.building==='dormitory'?'Student accommodation':t.amenity==='place_of_worship'?'Place of worship':(t.building==='hotel'||el.id===245262295)?'Hotel':t.building==='office'?'Office':'Mapped building context',era:'OpenStreetMap snapshot',notes:'Mapped context footprint'+(el.holes?.length?' with mapped courtyard openings':'')+'. '+(ref?ref.summary+' ':'')+'Heights, roof details and façade elements are illustrative unless documented in the source tags.',height,heightLabel:description,geometryLabel:(el.id===245262295?'Mapped outline · hotel premises association inferred':el.relationId?'Mapped building relation geometry':'Mapped outline')+(t['roof:shape']?' · roof form: '+t['roof:shape']:''),kind:'context',source:ref?.source||sourceUrl(el),locationSource:el.id===245262295?'https://www.openstreetmap.org/way/83245285':sourceUrl(el)};
+        const id='osm-'+el.id,ref=contextReferences[el.id],lm={id,name,short:name,fn:el.id===1408833838?'Lower tower podium':el.id===239939615?'Police station':[244282966,248965456,125224209,248966938].includes(el.id)?'Faculty of Engineering':t.amenity==='restaurant'?'Catering':isRoof?'Covered pavilion':t.building==='dormitory'?'Student accommodation':t.amenity==='place_of_worship'?'Place of worship':(t.building==='hotel'||el.id===245262295)?'Hotel':t.building==='office'?'Office':'Mapped building context',era:'OpenStreetMap snapshot',notes:kind?architecture[kind].summary+' '+architecture[kind].confidence+'.':'Mapped context footprint'+(el.holes?.length?' with mapped courtyard openings':'')+'. '+(ref?ref.summary+' ':'')+'Heights, roof details and façade elements are illustrative unless documented in the source tags.',height,heightLabel:description,geometryLabel:(el.id===245262295?'Mapped outline · hotel premises association inferred':el.relationId?'Mapped building relation geometry':'Mapped outline')+(t['roof:shape']?' · roof form: '+t['roof:shape']:''),kind:'context',source:ref?.source||sourceUrl(el),locationSource:el.id===245262295?'https://www.openstreetmap.org/way/83245285':sourceUrl(el)};
         mesh.userData.id=id;
         const outline=new THREE.LineSegments(new THREE.EdgesGeometry(geo),new THREE.LineBasicMaterial({color:0xe8b754,depthTest:false,transparent:true,opacity:.86}));
         outline.position.y=mesh.position.y+.04;outline.visible=false;outline.renderOrder=10;buildings.add(outline);
@@ -228,7 +265,7 @@ export function createCampus(host){
     const plan=publicRealmPlan(elements,hasDetailedBridge?customBridgeWays:new Set());
     const realm=addPublicRealm({roads,foliage,landscape},plan,surfaces,obstacles,elements);
     addBelowGradeOverlay(underground,plan);
-    const lanes=realm.groundRoads.filter(r=>corridors.includes(r.e.tags.name)&&r.width>=5).map(r=>({...r,oneway:r.e.tags.oneway==='yes'}));
+    const lanes=realm.groundRoads.filter(r=>corridors.includes(r.e.tags.name)&&r.width>=5).map(r=>({...r,name:r.e.tags.name,oneway:r.e.tags.oneway==='yes'||r.e.tags.junction==='roundabout'}));
     const others=realm.groundRoads.filter(r=>!corridors.includes(r.e.tags.name)||r.width<5);
     const paths=realm.surfacePaths;
     const pathCount=new Set(plan.routes.filter(r=>r.path).map(r=>r.e.id)).size,roadCount=new Set(plan.routes.filter(r=>!r.path).map(r=>r.e.id)).size;
@@ -247,9 +284,9 @@ export function createCampus(host){
     for(const [name,{mid,height}] of realm.names)if(corridors.includes(name))addLabel(name==='University Way Round About'?'University Way roundabout':name,mid.x,height,mid.z,null);
     // Only mapped tree points are used. Their sizes and leaf details are stylized.
     const treePoints=elements.filter(e=>e.type==='node'&&e.tags?.natural==='tree'&&Number.isFinite(e.lon)&&Number.isFinite(e.lat)).map(e=>projectPoint(e.lon,e.lat));
-    if(treePoints.length)addTrees(foliage,treePoints);
+    if(treePoints.length)addTrees(foliage,treePoints.filter(p=>!civilForecourt(p)));
     // Royal palms visible in the university's photographs; positions read from them.
-    buildPalms(foliage,[{x:-26.5,z:18.5,h:14},{x:-6.2,z:-35,h:14},{x:63.5,z:-7,h:15},{x:73,z:-9.5,h:11}]);
+    buildPalms(foliage,[{x:-26.5,z:18.5,h:14},{x:-6.2,z:-35,h:14},{x:63.5,z:-7,h:15},{x:73,z:-9.5,h:11},...treePoints.filter(civilForecourt).map((p,i)=>({...p,h:4.6+i%3*.7}))]);
     // Additional canopies only within mapped woodland/tree rows, avoiding
     // existing mapped trees, mapped paths and building footprints.
     const woodland=[];
@@ -275,8 +312,11 @@ export function createCampus(host){
     }
     if(woodland.length)addTrees(foliage,woodland);
     const parking=elements.filter(e=>isRing(e)&&e.tags?.amenity==='parking').map(ringPoints);
-    addCampusLife(life,{roads:lanes,service:others,paths,parking,obstacles});
+    const wayRoute=id=>{const e=elements.find(e=>e.type==='way'&&e.id===id);return e?.geometry?.map(([lon,lat])=>projectPoint(lon,lat));},engineering=wayRoute(125687152);
+    addFrontages(buildings,{police:wayRoute(1162006420),engineering,exit:wayRoute(918555361),road:wayRoute(73235524)},surfaces);
+    addCampusLife(life,{roads:lanes,service:others,paths,parking,obstacles,extra:engineering?lanesideParking(engineering,seededRandom(41)):[]});
     enhanceTree(scene);
+    traffic.setRoads(lanes,110);
     $('.campus-source').textContent='OSM snapshot · '+spatialSnapshot.metadata.extracted;
     $('.campus-source').dataset.mode='snapshot';
     $('.campus-confidence').textContent=`${mapped} mapped landmark outlines, ${inferred} unnamed candidate outlines, ${points} mapped fountain point (identity inferred). ${contextCount} context outlines/parts, ${seenRoads.size}/${corridors.length} named corridors, ${roadCount} mapped road ways, ${pathCount} pedestrian ways, ${plan.benches.length} mapped seats, ${plan.hedges.length} hedges, ${plan.roofs.length} roof/carport outlines, ${plan.barriers.length} kerb/fence/wall ways and ${treePoints.length} mapped trees. Below-grade paths are not drawn at street level. Road widths, deck heights, furniture dimensions and undocumented façades are estimates. Gate is driveway-anchored (inferred); pedestrian bridge follows the mapped route. Offline snapshot; no live map request required.`;
@@ -288,11 +328,11 @@ export function createCampus(host){
     return ray.intersectObjects([...entries.values()].filter(e=>!e.isRoadFeature||roads.visible).flatMap(e=>e.feature&&!scienceProfiles[e.lm.id]&&!architecture[e.lm.id]?(e.lm.kind==='entrance'?[e.feature]:[e.mesh,e.feature]):[e.mesh]),true)[0]?.object.userData.id||null;
   }
   let start=null;
-  renderer.domElement.addEventListener('pointerdown',e=>{start=[e.clientX,e.clientY];});
+  renderer.domElement.addEventListener('pointerdown',e=>{if(!interior.active)start=[e.clientX,e.clientY];});
   renderer.domElement.addEventListener('pointerup',e=>{if(start&&e.button===0&&Math.hypot(e.clientX-start[0],e.clientY-start[1])<6)inspect(pick(e));start=null;});
-  renderer.domElement.addEventListener('pointermove',e=>{if(e.buttons)return;const id=pick(e);if(id!==hovered){hovered=id;renderer.domElement.style.cursor=id?'pointer':'grab';paintHighlights();}});
+  renderer.domElement.addEventListener('pointermove',e=>{if(e.buttons||interior.active)return;const id=pick(e);if(id!==hovered){hovered=id;renderer.domElement.style.cursor=id?'pointer':'grab';paintHighlights();}});
   renderer.domElement.addEventListener('pointerleave',()=>{hovered=null;start=null;paintHighlights();});
-  host.querySelectorAll('[data-layer]').forEach(el=>el.onchange=()=>{if(el.dataset.layer==='labels')labelVisible=el.checked;else {({roads,foliage,life,underground})[el.dataset.layer].visible=el.checked;view.invalidate();}requestDraw();});
+  host.querySelectorAll('[data-layer]').forEach(el=>el.onchange=()=>{if(el.dataset.layer==='labels')labelVisible=el.checked;else {({roads,foliage,life,underground})[el.dataset.layer].visible=el.checked;traffic.setVisible(roads.visible&&life.visible);view.invalidate();}requestDraw();});
   function lighting(i){
     // East is +X, so the morning sun is on +X and the evening sun on -X.
     const states=[
@@ -304,11 +344,13 @@ export function createCampus(host){
     const horizon=skyKit.update(direction,atmosphere);scene.environmentIntensity=[.42,.40,.42][i];if(horizon)scene.fog.color.copy(horizon);else scene.fog.color.set(haze);
     ambient.color.setRGB(...skyTone);ambient.groundColor.set(0x8c7a5c);ambient.intensity=[1.45,1.75,1.2][i];
     view.setDaylight({direction,color:new THREE.Color(color),intensity,sky:new THREE.Color(...skyTone),skyIntensity});
+    traffic.setLighting(scene,ambient,{direction,color,intensity});
     renderer.toneMappingExposure=exposure;$('.campus-time').textContent=name;view.invalidate();requestDraw();
   }
+  traffic.bindToggle($('.campus-traffic'));
   $('.campus-light').oninput=e=>lighting(Number(e.target.value));
   $('.campus-mobile').onclick=()=>{const open=$('.campus-controls').classList.toggle('mobile-open');$('.campus-mobile').setAttribute('aria-expanded',String(open));};
   $('.clean-toggle').onclick=e=>{const on=host.classList.toggle('clean-view');e.currentTarget.textContent=on?'Show panels':'Clean view';e.currentTarget.setAttribute('aria-pressed',String(on));requestDraw();};
   build();lighting(1);jump(presets[0]);
-  return {setActive(value){active=value;view.setEnabled(value);if(value)resize();}};
+  return {setActive(value){active=value;view.setEnabled(value&&!interior.active);if(value){resize();traffic.run();}}};
 }

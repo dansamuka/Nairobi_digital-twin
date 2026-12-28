@@ -7,6 +7,9 @@ Models are in `src/campus-architecture.js`. Plans are the mapped OSM outlines. N
 - [Campus aerial](https://humanresource.uonbi.ac.ke/functional-unit/security-services): roofs and massing, taken before the Towers were built.
 - [Iconic Building page](https://ipmo.uonbi.ac.ke/node/259): Administration front, Towers with Education and Administration, Hyslop.
 - [Library historical gallery](https://uonlibrary.uonbi.ac.ke/basic-page/uon-historical-gallery): 1960s-2007 views of the Gandhi Wing, Gandhi Library and the library aerial.
+- [Civil Engineering department presentation](https://civil.uonbi.ac.ke/sites/civil.uonbi.ac.ke/files/2020-08/Recorded%20Chairman%20CCED%20UoN%20Presentation.pdf): Civil Block from Harry Thuku Road, and a satellite view of roofs.
+- [The Standard, 5 October 2025](https://www.standardmedia.co.ke/national/article/2001531136/why-kenya-police-stations-are-getting-modern-makeover): Central Police Station gate, seen from the footbridge.
+- [The Kenya Times](https://thekenyatimes.com/law-order/central-police-station-location-direction-and-key-contacts/): Central Police Station boundary wall.
 - [Archidatum article](https://www.archidatum.com/articles/old-is-gold-throwback-photographic-chronology-through-the-university-of-nairobi/): text only; describes the library as four floors in three parallelograms.
 
 ## What is modelled
@@ -19,7 +22,19 @@ Models are in `src/campus-architecture.js`. Plans are the mapped OSM outlines. N
 | Jomo Kenyatta Library | Three wings round a triangular saw-tooth atrium; deep concrete bands; blank ends; columns and red-framed glazing | Wing thickness; portal position |
 | Taifa Hall, link and stone block | Rendered hall; ribbed white link; mixed coursed stone block | Hall ground floor; heights |
 | 8-4-4 | Three concrete storeys, strip windows, rounded corners | Side and rear fronts |
+| Mechanical Engineering | Five storeys behind close-set pale fins; blue roof; brick end tower; low windowless hall with rusted roof and blue-framed entrance | Rear front; heights |
+| American Wing | Four storeys of white panels and ribbon windows; slim columns; two dark red bays; blue roof band; white roof rooms and dish | Entrance position (trees hide it); rear and side fronts |
+| Civil Engineering Block | White gabled wings with striped blue pediments; two blue string bands; open galleries; hanging-curve canopy on tan columns; block screens; disc water tank | Depth of the inner court; rear |
+| Faculty offices, labs and conference hall | Long brown ridge roof (satellite) | Walls, windows and height |
+| Science Theatre | Waisted board-marked shell over a recessed stone base; pale coping; mushroom vent; darker roofing at the flared end | Levels; doors |
+| Central Police Station | Cream three-storey block with pierced screens; KENYA POLICE wall; red, yellow and navy boundary wall; ridged canopy over the gate; two-storey range along the drive | Ranges round the yard (satellite roofs only); plan divided inside one mapped outline |
+| University Way footbridge | Rough concrete parapet, from one photograph taken on the deck; pale straight deck (satellite) | Beams, piers, handrail, height, end stair |
 | Fountain | Banded leaning slab curling into a beak, east of the dark animal form | Dimensions; reverse side |
+
+The police station has no name in the map data; its outline is identified from the photograph and its position beside the gate. Two plain blue gates (engineering lane and car-park exit) stand on mapped driveways; no photograph of either was found, so their design is assumed. Palms replace street trees in front of the Civil Block, as photographed.
+
+## Moving traffic
+`src/campus-traffic.js` joins the mapped carriageways into a network. Vehicles keep left, follow the one ahead and take turns at junctions. Numbers and turns are illustrative, not observed. The still campus image is kept with its depth, so only vehicles are redrawn each frame.
 
 Four royal palms are placed where the photographs show them. They are not OSM tree points.
 

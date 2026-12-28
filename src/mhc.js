@@ -7,9 +7,10 @@ import { createCampusMaterials, addRoadMarkings } from './campus-visuals.js';
 import { createSkyKit, enhance, enhanceTree, facadeMaterial, tagBuilding, wallColor, buildingSeed, buildTrees, buildShrubs, seededRandom } from './realism.js';
 import { createProgressiveRenderer } from './campus-render.js';
 import { addCampusLife, addTurf, insidePolygon, distanceToRoute } from './campus-life.js';
+import { createTrafficLayer } from './campus-traffic.js';
 import { polygonAreaXZ, centroidXZ } from './geo.js';
 import { buildCompound, createMhcMaterials, addPalms, palmMaterial } from './mhc-buildings.js';
-import { osmSnapshot, siteLayout, polygons, lines, points, rects, rectCorners, toWorld, toLocal, landmarks, presets, replacedWays, MALL_WAY, contextHeight, roadSpec, wayPoints, isRing } from './mhc-data.js';
+import { osmSnapshot, siteLayout, polygons, lines, points, rects, rectCorners, toWorld, toLocal, landmarks, presets, replacedWays, MALL_WAY, contextHeight, roadSpec, drivenRoads, near, wayPoints, isRing } from './mhc-data.js';
 
 /** Evenly spaced positions along a line, with repeatable jitter. */
 function along(route, step, jitter, random) {
@@ -22,8 +23,6 @@ function scatter(area, spacing, random, keep = () => true) {
   for (let x = Math.min(...xs); x < Math.max(...xs); x += spacing) for (let z = Math.min(...zs); z < Math.max(...zs); z += spacing) { const p = { x: x + (random() - .5) * spacing, z: z + (random() - .5) * spacing }; if (insidePolygon(p, area) && keep(p)) out.push(p); }
   return out;
 }
-const RANGE = 640; // context beyond this fades into haze
-const near = p => Math.hypot(p.x, p.z - 120) < RANGE;
 
 export function createMhc(host) {
   host.innerHTML = `<div class="app-shell campus-shell">
@@ -34,6 +33,7 @@ export function createMhc(host) {
       <label class="toggle-row"><input type="checkbox" data-layer="labels" checked> Labels</label>
       <label class="toggle-row"><input type="checkbox" data-layer="foliage" checked> Trees &amp; hedges</label>
       <label class="toggle-row"><input type="checkbox" data-layer="life" checked> Vehicles &amp; people <span class="muted-note">illustrative</span></label>
+      <label class="toggle-row"><input type="checkbox" class="campus-traffic" checked> Moving traffic</label>
       <label class="toggle-row"><input type="checkbox" data-layer="context" checked> Surrounding buildings</label>
       <div class="separator"></div><div class="panel-title">Lighting</div><label class="control-row"><span>Time of day <strong class="campus-time">Early afternoon</strong></span><input aria-label="Lighting time" type="range" min="0" max="2" step="1" value="1" class="campus-light"></label>
       <div class="campus-note">Morning · Early afternoon · Golden Hour (late December sun)</div><div class="separator"></div><div class="panel-title">Data confidence</div><p class="campus-note campus-confidence"></p><p class="campus-note"><a href="https://www.openstreetmap.org/?mlat=-1.20647&amp;mlon=36.79503#map=18/-1.20647/36.79503" target="_blank" rel="noopener noreferrer">Compare on OpenStreetMap</a></p>
@@ -54,10 +54,12 @@ export function createMhc(host) {
   const ambient = new THREE.HemisphereLight(0xd8eaff, 0xa59b79, 1), sun = new THREE.DirectionalLight(0xfff4df, 3);
   sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -.0003; sun.shadow.normalBias = .07; sun.shadow.radius = 1.5; scene.add(ambient, sun, sun.target);
   const ground = new THREE.Group(), compound = new THREE.Group(), roads = new THREE.Group(), foliage = new THREE.Group(), life = new THREE.Group(), context = new THREE.Group(); scene.add(ground, compound, roads, foliage, life, context);
-  const view = createProgressiveRenderer({ renderer, scene, camera, sun, controls, onPresent: placeLabels, minShadow: 62 });
+  let active = false;
+  const traffic = createTrafficLayer({ isActive: () => active });
+  const view = createProgressiveRenderer({ renderer, scene, camera, sun, controls, onPresent: placeLabels, minShadow: 62, overlay: traffic.scene }); traffic.attach(view);
   const labelPane = document.createElement('div'); labelPane.className = 'campus-labels'; viewport.append(labelPane);
   const labels = [], entries = new Map(), vec = new THREE.Vector3(), random = seededRandom(2016);
-  let active = false, pending = false, selected = null, hovered = null, labelVisible = true;
+  let pending = false, selected = null, hovered = null, labelVisible = true;
 
   // ------------------------------------------------------------ ground
   // Flat layers almost share one plane, so they are ordered explicitly to avoid
@@ -135,6 +137,7 @@ export function createMhc(host) {
   const p = rects.portico, walk = (r, list) => ({ route: list.map(([x, z]) => toWorld(r, x, z)), width: 2 });
   const strolls = [walk(p, [[-6, 6], [6, 6]]), walk(p, [[-1.5, 5], [-1.5, 17]]), walk(p, [[1.8, 17], [1.8, 5]]), walk(rects.auditorium, [[27, 13], [30, 2], [33, -8]]), walk(rects.auditorium, [[28, 8], [34, 6], [40, 0]]), { route: [polygons.deck[0], polygons.deck[14] || polygons.deck[5], polygons.deck[12]], width: 2 }, { route: [polygons.court[0], polygons.court[8], polygons.court[4]], width: 2 }];
   addCampusLife(life, { roads: lanes.filter(r => r.route.some(near)), service, paths: [...strolls, ...strolls.slice(0, 5), ...paths], parking: [polygons.carPark, polygons.motorYard, polygons.motorYard2, polygons.mallLot, ...mapped.filter(e => isRing(e) && e.tags.amenity === 'parking').map(e => wayPoints(e).slice(0, -1))], obstacles: [...obstacles, polygons.canopy] });
+  traffic.setRoads(drivenRoads(), 70, { y: .157 });
   enhanceTree(scene);
 
   // ---------------------------------------------- landmarks and labels
@@ -188,7 +191,7 @@ export function createMhc(host) {
   canvas.addEventListener('pointerup', e => { if (start && e.button === 0 && Math.hypot(e.clientX - start[0], e.clientY - start[1]) < 6) inspect(pick(e)); start = null; });
   canvas.addEventListener('pointermove', e => { if (e.buttons) return; const id = pick(e); if (id !== hovered) { hovered = id; canvas.style.cursor = id ? 'pointer' : 'grab'; paint(); } });
   canvas.addEventListener('pointerleave', () => { start = null; if (hovered) { hovered = null; paint(); } });
-  host.querySelectorAll('[data-layer]').forEach(el => el.onchange = () => { if (el.dataset.layer === 'labels') labelVisible = el.checked; else { ({ foliage, life, context })[el.dataset.layer].visible = el.checked; view.invalidate(); } requestDraw(); });
+  host.querySelectorAll('[data-layer]').forEach(el => el.onchange = () => { if (el.dataset.layer === 'labels') labelVisible = el.checked; else { ({ foliage, life, context })[el.dataset.layer].visible = el.checked; traffic.setVisible(life.visible); view.invalidate(); } requestDraw(); });
   function lighting(i) {
     const [name, dir, color, intensity, sky, skyIntensity, air, exposure, fill] = [
       ['Morning', [.70, .62, .30], 0xffe3bd, 4.2, [.72, .83, 1], 2.1, { turbidity: 3.6, rayleigh: 1.55, mie: .0035 }, .64, 1.5],
@@ -196,11 +199,12 @@ export function createMhc(host) {
       ['Golden Hour', [-.90, .30, .26], 0xffb272, 4.4, [.74, .79, .96], 1.7, { turbidity: 5.5, rayleigh: 2.1, mie: .005 }, .92, 1.35]][i];
     const direction = new THREE.Vector3(...dir).normalize(), horizon = skyKit.update(direction, air); scene.environmentIntensity = .42; if (horizon) scene.fog.color.copy(horizon);
     ambient.color.setRGB(...sky); ambient.groundColor.set(0x8c7a5c); ambient.intensity = fill; view.setDaylight({ direction, color: new THREE.Color(color), intensity, sky: new THREE.Color(...sky), skyIntensity });
-    renderer.toneMappingExposure = exposure; $('.campus-time').textContent = name; view.invalidate(); requestDraw();
+    traffic.setLighting(scene, ambient, { direction, color, intensity }); renderer.toneMappingExposure = exposure; $('.campus-time').textContent = name; view.invalidate(); requestDraw();
   }
+  traffic.bindToggle($('.campus-traffic'));
   $('.campus-light').oninput = e => lighting(Number(e.target.value));
   $('.campus-mobile').onclick = () => { const open = $('.campus-controls').classList.toggle('mobile-open'); $('.campus-mobile').setAttribute('aria-expanded', String(open)); };
   $('.clean-toggle').onclick = e => { const on = host.classList.toggle('clean-view'); e.currentTarget.textContent = on ? 'Show panels' : 'Clean view'; e.currentTarget.setAttribute('aria-pressed', String(on)); requestDraw(); };
   lighting(1); jump(presets[0]);
-  return { setActive(value) { active = value; view.setEnabled(value); if (value) resize(); } };
+  return { setActive(value) { active = value; view.setEnabled(value); if (value) { resize(); traffic.run(); } } };
 }

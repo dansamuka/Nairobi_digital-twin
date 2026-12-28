@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import {roofFrame,foldedRoofGeometry} from './campus-roofs.js';
 import {enhance,seededRandom} from './realism.js';
+import {buildMechanical,buildAmerican,buildCivil,buildFaculty,buildLabs,buildPolice,buildFrontages,shed} from './campus-precinct.js';
 
 const BASE=.20;
 export const architecture={
@@ -17,19 +18,33 @@ export const architecture={
   podium:{summary:'Pale panelled lecture-theatre podium with coping bands.',confidence:'Partly photo-referenced'},
   link:{summary:'Three-storey link with ribbed white spandrels and ribbon windows.',confidence:'Photo-referenced court front'},
   stone:{summary:'Windowless block faced in mixed coursed stone.',confidence:'Photo-referenced court front'},
-  'eight44':{summary:'Three-storey concrete block with rounded corner drums and strip windows.',confidence:'Photo-referenced entrance front'}
+  'eight44':{summary:'Three-storey concrete block with rounded corner drums and strip windows.',confidence:'Photo-referenced entrance front'},
+  mechanical:{summary:'Five storeys of windows behind close-set pale fins, blue roof and brick end tower, with a low windowless hall and blue-framed entrance towards the road.',confidence:'Photo-referenced road front and roof; rear front assumed to repeat it'},
+  american:{summary:'Four storeys of white panels and ribbon windows between slim columns, a deep blue roof band and white roof rooms.',confidence:'Photo-referenced road front, partly hidden by trees; entrance position and rear assumed'},
+  civil:{summary:'White gabled wings with blue pediments either side of open galleries under a hanging-curve canopy, with a disc-shaped water tank behind.',confidence:'Photo-referenced road front and roof; depth of the inner court and rear assumed'},
+  faculty:{summary:'Long range of laboratories, offices and conference hall under a brown ridge roof.',confidence:'Roof from satellite imagery; walls and height assumed'},
+  labs:{summary:'Low laboratory and office range.',confidence:'Mapped outline; elevations and roof assumed'},
+  police:{summary:'Cream three-storey block with pierced screens beside a covered gate, two-storey range along the drive and maroon ridge roofs round a yard.',confidence:'Photo-referenced gate side; the other ranges follow satellite roofs, elevations assumed'},
+  redshed:{summary:'Small white building with a red roof and blue doors beside the car park.',confidence:'Photo-referenced aerial'},
+  blueshed:{summary:'Small building with a blue roof.',confidence:'Roof colour from satellite imagery; walls assumed'},
+  greyshed:{summary:'Small single-storey building.',confidence:'Mapped outline; appearance assumed'}
 };
 // Mapped neighbours that photographs identify clearly enough to model.
-export const contextArchitecture={1408833838:'podium',1302548201:'link',1302548202:'stone',79418625:'eight44'};
+export const contextArchitecture={1408833838:'podium',1302548201:'link',1302548202:'stone',79418625:'eight44',
+  244282966:'mechanical',248965456:'american',125224209:'civil',248966938:'faculty',248966923:'labs',248966962:'labs',244282776:'labs',248965907:'labs',
+  239939615:'police',445860811:'redshed',1302554836:'blueshed',445860804:'greyshed',1199232523:'greyshed',1199232524:'redshed'};
+export const contextNames={239939615:'Central Police Station',125224209:'Civil Engineering Block',1408833838:'UoN Towers podium'};
 
 const palette={
   white:['render',0xffffff,.72],panel:['cladding',0xe9eae8,.5],concrete:['cladding',0xc9c3b6,.88],terracotta:['cladding',0xc88468,.7],
   ochre:['render',0xf6cb84,.85],pebble:['pebble',0xffffff,.96],rubble:['rubble',0xffffff,.95],render:['render',0xa9abac,.92],brown:['stone',0x80624f,.9],
   soffit:['render',0x2f5a4c,.75],timber:['stone',0x7b4c33,.7],ribbed:['roofMetal',0xf4f1e8,.7],
   roofZinc:['roofMetal',0xd2ccbf,.8],roofBlue:['roofBlue',0xd6e8ee,.75],roofCream:['roofMetal',0xe0d8ae,.85],roofBrown:['roofMetal',0x9a8470,.95],
-  roofWhite:['roofMetal',0xffffff,.6],roofGrey:['roof',0xd6d2ca,.95],terrace:['terracotta',0xf07a45,.85],inside:['stone',0x3c3a37,1]
+  roofWhite:['roofMetal',0xffffff,.6],roofGrey:['roof',0xd6d2ca,.95],terrace:['terracotta',0xf07a45,.85],
+  brickGrey:['cladding',0xa2927f,.95],concreteDark:['cladding',0x9d988c,.92],roofRed:['roofMetal',0xb0503f,.9],roofBlueStrong:['roofMetal',0x6f9fc6,.85],roofRust:['roofMetal',0xc09a7c,.95],roofTan:['roof',0xfff0da,.95],roofDark:['roofMetal',0x6d5a4b,.95],
+  maroonRoof:['roofMetal',0x96463b,.9],cream:['render',0xfff0c4,.85],screen:['render',0xc9b896,.95],tan:['render',0xc79c78,.9],inside:['stone',0x3c3a37,1]
 };
-const paints={mullion:0x5d5142,red:0x9a2230,blue:0x58b4d6,steel:0xb9bdbd,dark:0x2b2f31,letters:0x3b3f42,brass:0xb08a3e};
+const paints={mullion:0x5d5142,red:0x9a2230,blue:0x58b4d6,steel:0xb9bdbd,dark:0x2b2f31,letters:0x3b3f42,hedge:0x4a6530,blueTrim:0x3f9fc9,brownRed:0x6e3a30,maroon:0x7a2c28,navy:0x232f4b,policeRed:0xc4242b,policeYellow:0xf0bd1a,creamLine:0xb9ad8a,skyPanel:0x9cc6da,brass:0xb08a3e};
 
 class Model{
   constructor(points,height,surfaces,seed){
@@ -91,16 +106,16 @@ class Model{
   }
   edges(points=this.points){return points.map((a,i)=>this.edge(a,points[(i+1)%points.length]));}
   /** Gabled roof over a rectangle of four corners; ridge joins the midpoints of the short sides. */
-  gable(key,corners,y,rise){
+  gable(key,corners,y,rise,end='white'){
     const data=foldedRoofGeometry(corners,'v',1,rise,y+BASE);if(!data)return;
-    for(const [k,p,uv] of [[key,data.roof,data.roofUV],['white',data.side,data.sideUV]])for(let i=0;i<p.length;i+=9)
+    for(const [k,p,uv] of [[key,data.roof,data.roofUV],[end,data.side,data.sideUV]])for(let i=0;i<p.length;i+=9)
       this.tri(k,p.slice(i,i+3),p.slice(i+3,i+6),p.slice(i+6,i+9),[0,1,2].map(j=>[uv[(i/3+j)*2],uv[(i/3+j)*2+1]]));
   }
-  sign3d(text,edge,t,y,width,height,offset,color='#3a3f42'){
+  sign3d(text,edge,t,y,width,height,offset,color='#3a3f42',font='600 {}px Georgia, "Times New Roman", serif'){
     if(typeof document==='undefined')return;
     const canvas=document.createElement('canvas');canvas.width=2048;canvas.height=Math.max(64,Math.round(2048*height/width));
     const c=canvas.getContext('2d');c.fillStyle=color;c.textAlign='center';c.textBaseline='middle';
-    let size=canvas.height*.86;do{c.font=`600 ${size}px Georgia, "Times New Roman", serif`;size*=.96;}while(c.measureText(text).width>canvas.width*.97&&size>12);
+    let size=canvas.height*.86;do{c.font=font.replace('{}',size);size*=.96;}while(c.measureText(text).width>canvas.width*.97&&size>12);
     c.fillText(text,canvas.width/2,canvas.height/2);
     const map=new THREE.CanvasTexture(canvas);map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=8;
     const mesh=new THREE.Mesh(new THREE.PlaneGeometry(width,height),enhance(new THREE.MeshStandardMaterial({map,transparent:true,alphaTest:.12,roughness:.6}),'plain'));
@@ -110,6 +125,8 @@ class Model{
     if(!this.instances.has('column:'+key))this.instances.set('column:'+key,[]);
     this.instances.get('column:'+key).push({p:[x,(y0+y1)/2+BASE,z],s:[r,y1-y0,r],angle:0});
   }
+  /** Shallow satellite dish tilted towards the equator. */
+  dish(x,y,z,r){const g=new THREE.SphereGeometry(r*1.25,20,8,0,Math.PI*2,0,.92);g.translate(0,-r*1.25,0).rotateX(Math.PI+.55).translate(x,y+BASE,z);const mesh=new THREE.Mesh(g,this.material('white'));mesh.castShadow=true;this.group.add(mesh);}
   finish(id){
     for(const [key,s] of this.surface){
       const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(s.p,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(s.uv,2));g.computeVertexNormals();
@@ -427,9 +444,15 @@ function build844(m){
   for(const i of [0,1])m.column('concrete',m.points[i].x*.985+m.frame.world((m.frame.u0+m.frame.u1)/2,(m.frame.v0+m.frame.v1)/2).x*.015,m.points[i].z+(i?-1:1),0,h+.6,2.1);
 }
 
-const builders={towers:buildTowers,admin:buildAdmin,gandhi:buildGandhi,education:buildEducation,library:buildLibrary,taifa:buildTaifa,podium:buildPodium,link:buildLink,stone:buildStone,eight44:build844};
+const builders={towers:buildTowers,admin:buildAdmin,gandhi:buildGandhi,education:buildEducation,library:buildLibrary,taifa:buildTaifa,podium:buildPodium,link:buildLink,stone:buildStone,eight44:build844,
+  mechanical:buildMechanical,american:buildAmerican,civil:buildCivil,faculty:buildFaculty,labs:buildLabs,police:buildPolice,redshed:shed('roofRed'),blueshed:shed('roofBlueStrong'),greyshed:shed('roofGrey')};
 export function addArchitecture(parent,points,{id,model:type=id,height},surfaces){
   const build=builders[type];if(!build)return null;
   const model=new Model(points,height,surfaces,1000+Object.keys(builders).indexOf(type)*37);build(model);
   const group=model.finish(id);parent.add(group);return group;
+}
+/** Walls, gates and hedges that have no mapped building outline. */
+export function addFrontages(parent,ways,surfaces){
+  const model=new Model([{x:0,z:0},{x:1,z:0},{x:1,z:1}],3,surfaces,9001);buildFrontages(model,ways);
+  const group=model.finish('frontages');group.traverse(n=>{delete n.userData.id;});parent.add(group);return group;
 }
