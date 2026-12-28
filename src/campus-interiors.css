@@ -1,0 +1,42 @@
+.interior-enter { margin: 0 0 14px; font-size: 12px; }
+
+.campus-interior {
+  position: absolute;
+  z-index: 11;
+  top: 108px;
+  left: 18px;
+  width: min(315px, 30vw);
+  max-height: calc(100% - 128px);
+  padding: 15px;
+  overflow: auto;
+  border-radius: 17px;
+}
+
+.campus-interior .control-row:last-of-type { margin-bottom: 0; }
+.campus-interior .interior-back { margin-bottom: 14px; }
+.interior-sources { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 10px; }
+.interior-sources summary { font-size: 12px; color: var(--accent); cursor: pointer; }
+.interior-open .campus-labels,
+.interior-open .campus-landmarks,
+.interior-open .campus-controls,
+.interior-open .campus-inspector,
+.interior-open .campus-shell .campus-source,
+.interior-open .campus-shell .clean-toggle,
+.interior-open .campus-mobile,
+.interior-open .footer-note { display: none !important; }
+
+@media (max-width: 780px) {
+  .campus-interior {
+    top: auto;
+    inset-inline: 10px;
+    bottom: 10px;
+    width: auto;
+    max-height: 40%;
+    padding: 11px;
+  }
+  .campus-interior:not([hidden]) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 10px; }
+  .campus-interior .interior-back { margin: 0; align-self: start; justify-self: start; }
+  .campus-interior .control-row { margin: 0; }
+  .campus-interior .control-row select { padding: 6px; font-size: 12px; }
+  .interior-sources { grid-column: 1 / -1; margin: 1px 0 0; }
+}
