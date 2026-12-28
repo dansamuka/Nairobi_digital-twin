@@ -1,9 +1,11 @@
 // Interactive view of Mamlaka Hill Chapel Ruaka and its surroundings.
 import * as THREE from 'three';
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { EarthControls } from './earth-controls.js';
+import { createEarthHud, createPanels, layoutLabels } from './earth-hud.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { polygon, ribbonGeometries, addMergedRoads } from './view-geometry.js';
-import { createCampusMaterials, addRoadMarkings } from './campus-visuals.js';
+import { roadDetails, roundRoute, strip, kerbStrip, cornerSurface, mapUV } from './junctions.js';
+import { createCampusMaterials } from './campus-visuals.js';
 import { createSkyKit, enhance, enhanceTree, facadeMaterial, tagBuilding, wallColor, buildingSeed, buildTrees, buildShrubs, seededRandom } from './realism.js';
 import { createProgressiveRenderer } from './campus-render.js';
 import { addCampusLife, addTurf, insidePolygon, distanceToRoute } from './campus-life.js';
@@ -12,7 +14,7 @@ import { polygonAreaXZ, centroidXZ } from './geo.js';
 import { buildCompound, createMhcMaterials, addPalms, palmMaterial } from './mhc-buildings.js';
 import { createService } from './mhc-people.js';
 import { TERRACE, height, walkHeight, drape } from './mhc-terrain.js';
-import { osmSnapshot, siteLayout, polygons, lines, points, rects, rectCorners, toWorld, toLocal, landmarks, presets, replacedWays, MALL_WAY, contextHeight, roadSpec, drivenRoads, near, wayPoints, isRing } from './mhc-data.js';
+import { osmSnapshot, siteLayout, polygons, lines, points, rects, rectCorners, toWorld, toLocal, landmarks, presets, unproject, replacedWays, MALL_WAY, contextHeight, roadSpec, drivenRoads, near, wayPoints, isRing } from './mhc-data.js';
 
 /** Evenly spaced positions along a line, with repeatable jitter. */
 function along(route, step, jitter, random) {
@@ -29,20 +31,19 @@ function scatter(area, spacing, random, keep = () => true) {
 export function createMhc(host) {
   host.innerHTML = `<div class="app-shell campus-shell">
     <div class="viewport campus-viewport" aria-label="Interactive 3D model of Mamlaka Hill Chapel Ruaka"></div>
-    <header class="topbar glass-panel"><div class="brand-block"><div class="eyebrow">NAIROBI DIGITAL TWIN · RUAKA</div><h1>Mamlaka Hill Chapel</h1></div><div class="top-actions"><span class="pill campus-source" data-mode="snapshot" role="status">OSM snapshot · ${osmSnapshot.metadata.extracted}</span><button type="button" class="primary-button clean-toggle" aria-pressed="false">Clean view</button></div></header>
-    <aside class="phase-panel glass-panel campus-landmarks"><div class="panel-title">Explore the site</div><div class="camera-list campus-list"></div><div class="separator"></div><div class="campus-note">Select a place or click it in the model. Drag to orbit, right-drag to pan, scroll or pinch to zoom.</div></aside>
-    <aside class="control-panel glass-panel campus-controls"><div class="panel-title">Viewpoints</div><div class="camera-list campus-presets"></div><div class="separator"></div><div class="panel-title">Layers</div>
+    <header class="topbar"><h1>Mamlaka Hill Chapel</h1><div class="top-actions"><button type="button" class="primary-button clean-toggle" aria-pressed="false">Hide panels</button></div></header>
+    <aside class="phase-panel glass-panel campus-landmarks"><div class="panel-title">Places</div><div class="camera-list campus-list"></div><div class="separator"></div><div class="panel-title">Viewpoints</div><div class="camera-list campus-presets"></div></aside>
+    <aside class="control-panel glass-panel campus-controls"><div class="panel-title">Layers</div>
       <label class="toggle-row"><input type="checkbox" data-layer="labels" checked> Labels</label>
       <label class="toggle-row"><input type="checkbox" data-layer="foliage" checked> Trees &amp; hedges</label>
       <label class="toggle-row"><input type="checkbox" data-layer="life" checked> Vehicles &amp; people <span class="muted-note">illustrative</span></label>
-      <label class="toggle-row"><input type="checkbox" class="campus-traffic" checked> Moving traffic &amp; people</label>
+      <label class="toggle-row"><input type="checkbox" class="campus-traffic" checked> Movement <span class="muted-note">cars drive, people walk</span></label>
       <label class="toggle-row"><input type="checkbox" data-layer="context" checked> Surrounding buildings</label>
       <div class="separator"></div><div class="panel-title">Lighting</div><label class="control-row"><span>Time of day <strong class="campus-time">Early afternoon</strong></span><input aria-label="Lighting time" type="range" min="0" max="2" step="1" value="1" class="campus-light"></label>
-      <div class="campus-note">Morning · Early afternoon · Golden Hour (late December sun)</div><div class="separator"></div><div class="panel-title">Data confidence</div><p class="campus-note campus-confidence"></p><p class="campus-note"><a href="https://www.openstreetmap.org/?mlat=-1.20647&amp;mlon=36.79503#map=18/-1.20647/36.79503" target="_blank" rel="noopener noreferrer">Compare on OpenStreetMap</a></p>
+      <div class="separator"></div><details><summary>About this model</summary><span class="pill campus-source" data-mode="snapshot" role="status">OSM snapshot · ${osmSnapshot.metadata.extracted}</span><p class="campus-note campus-confidence"></p><p class="campus-note"><a href="https://www.openstreetmap.org/?mlat=-1.20647&amp;mlon=36.79503#map=18/-1.20647/36.79503" target="_blank" rel="noopener noreferrer">Compare on OpenStreetMap</a></p></details>
     </aside>
     <section class="inspector glass-panel hidden campus-inspector" aria-live="polite"><button class="inspector-close" aria-label="Close details">×</button><div class="eyebrow">SITE INSPECTOR</div><h2></h2><div class="inspector-grid"></div><p></p><div class="campus-links"></div></section>
-    <button class="mobile-controls campus-mobile" aria-expanded="false">Controls</button>
-    <footer class="footer-note">Unofficial visual model, not a survey · © OpenStreetMap contributors (ODbL 1.0) · compound layout read from Esri World Imagery.</footer>
+    <footer class="footer-note">© OpenStreetMap contributors (ODbL 1.0) · Layout read from Esri World Imagery · Unofficial model, not a survey</footer>
   </div>`;
   const $ = q => host.querySelector(q), viewport = $('.campus-viewport');
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'low-power' });
@@ -51,8 +52,8 @@ export function createMhc(host) {
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.outputColorSpace = THREE.SRGBColorSpace; viewport.append(renderer.domElement);
   const scene = new THREE.Scene(), surfaces = createCampusMaterials(), material = createMhcMaterials(), skyKit = createSkyKit(renderer, scene);
   scene.fog = new THREE.FogExp2(0xc9d4d6, .0003);
-  const camera = new THREE.PerspectiveCamera(49, 1, .3, 9000), controls = new OrbitControls(camera, renderer.domElement);
-  controls.maxDistance = 900; controls.minDistance = 4; controls.maxPolarAngle = Math.PI * .58;
+  const camera = new THREE.PerspectiveCamera(49, 1, .3, 9000), controls = new EarthControls(camera, viewport, { bounds: { x: 0, z: 60, radius: 620 }, isActive: () => active, ground: height, surface: ray => insideHall() ? null : ray.intersectObjects([...entries.values()].filter(e => e.lm.h > 2).map(e => e.mesh), false)[0]?.point });
+  controls.maxDistance = 1100; controls.minDistance = 4; controls.maxPolarAngle = Math.PI * .6;
   const ambient = new THREE.HemisphereLight(0xd8eaff, 0xa59b79, 1), sun = new THREE.DirectionalLight(0xfff4df, 3);
   sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -.0003; sun.shadow.normalBias = .07; sun.shadow.radius = 1.5; scene.add(ambient, sun, sun.target);
   const ground = new THREE.Group(), compound = new THREE.Group(), roads = new THREE.Group(), foliage = new THREE.Group(), life = new THREE.Group(), context = new THREE.Group(); scene.add(ground, compound, roads, foliage, life, context);
@@ -78,7 +79,7 @@ export function createMhc(host) {
   }
   for (const k of ['motorYard', 'motorYard2', 'mallLot']) layer(new THREE.Mesh(polygon(polygons[k], 0), surfaces.base('asphalt', { color: k === 'mallLot' ? 0xd8d0c4 : 0xffffff })), -30, .03);
   // Red-soil shoulders beside the bypass and the field track.
-  const bypass = mapped.filter(e => e.tags.name === 'Northern Bypass'), shoulder = bypass.flatMap(e => ribbonGeometries(wayPoints(e), roadSpec(e).width + 5, .0)), trackGeo = ribbonGeometries(lines.track, 3.4, .02);
+  const bypass = mapped.filter(e => e.tags.name === 'Northern Bypass'), shoulder = bypass.flatMap(e => ribbonGeometries(roundRoute(wayPoints(e)), roadSpec(e).width + 5, .0)), trackGeo = ribbonGeometries(lines.track, 3.4, .02);
   layer(new THREE.Mesh(mergeGeometries([...shoulder, ...trackGeo]), soil), -29, 0);
   // Open grazing land north of the track.
   const field = [...lines.track, { x: 900, z: 330 }, { x: 900, z: -900 }, { x: -700, z: -900 }, { x: -700, z: -480 }], fieldMat = surfaces.base('surround'); fieldMat.color.setRGB(.60, .78, .50); layer(new THREE.Mesh(polygon(field, 0), fieldMat), -38, -.04);
@@ -92,16 +93,23 @@ export function createMhc(host) {
   const wallLine = lines.wallNorth; buildCompound(compound, material, wallLine); compound.position.y = TERRACE;
 
   // ------------------------------------------------------------- roads
-  const paving = [], tarmac = [], worn = [], lanes = [], service = [], paths = []; let roadCount = 0;
+  const paving = [], tarmac = [], worn = [], drives = [], lanes = [], service = [], paths = []; let roadCount = 0;
   for (const e of mapped) {
     if (!e.tags.highway || e.geometry.length < 2 || e.tags.tunnel === 'yes') continue; const route = wayPoints(e); if (!route.some(near)) continue;
     const s = roadSpec(e); roadCount++;
     // The path mapped along the north wall and the drive beside it are drawn as part of the compound paving.
-    if (s.path) { paving.push(...ribbonGeometries(route, s.width, .10)); if (e.tags.highway !== 'path') paths.push({ route, width: s.width }); continue; }
-    (!s.lanes && route.some(q => insidePolygon(q, polygons.frontage)) || e.id === 1046739686 ? worn : tarmac).push(...ribbonGeometries(route, s.width, .115)); (s.lanes ? lanes : service).push({ route, width: s.width, oneway: s.oneway });
-    if (s.lanes && s.width >= 7) addRoadMarkings(roads, route, s.width);
+    if (s.path) { paving.push(...ribbonGeometries(roundRoute(route, 2), s.width, .10)); if (e.tags.highway !== 'path') paths.push({ route, width: s.width }); continue; }
+    const old = !s.lanes && route.some(q => insidePolygon(q, polygons.frontage)) || e.id === 1046739686;
+    drives.push({ route, width: s.width, old, painted: s.lanes && s.width >= 7, kerb: s.lanes && s.width >= 7 && e.tags.name !== 'Northern Bypass', lanes: s.lanes ? 2 : 1, oneway: s.oneway, name: old ? '' : e.tags.name || '' }); (s.lanes ? lanes : service).push({ route, width: s.width, oneway: s.oneway });
   }
-  addMergedRoads(roads, paving, surfaces.base('pavers')); addMergedRoads(roads, tarmac, surfaces.base('asphalt', { color: 0xffffff }));
+  // Every junction is drawn as one piece: rounded corners, kerbs and paint that stop at the crossing road.
+  const detail = roadDetails(drives), stone = [], white = [];
+  for (const r of detail.roads) (r.old ? worn : tarmac).push(...ribbonGeometries(r.route, r.width, .115).map(mapUV));
+  tarmac.push(cornerSurface(detail.corners, .1522));
+  for (const { line } of detail.edges) white.push(strip(line, .12, .172)); for (const { line } of detail.kerbs) stone.push(kerbStrip(line, .04, .24));
+  for (const d of [...detail.dashes.map(d => ({ ...d, w: .13, l: d.length })), ...detail.stops.map(d => ({ ...d, w: d.length, l: .34 }))]) { const x = Math.sin(d.angle) * d.l / 2, z = Math.cos(d.angle) * d.l / 2; white.push(strip([{ x: d.x - x, z: d.z - z }, { x: d.x + x, z: d.z + z }], d.w, .172)); }
+  addMergedRoads(roads, white, enhance(new THREE.MeshStandardMaterial({ color: 0xd2ccb6, roughness: .92 }), 'plain')); addMergedRoads(roads, stone, surfaces.base('ivory', { color: 0xb9b4a8 }));
+  addMergedRoads(roads, paving, surfaces.base('pavers')); addMergedRoads(roads, tarmac.map(g => { const q = g.index ? g.toNonIndexed() : g; if (q !== g) g.dispose(); return q; }), surfaces.base('asphalt', { color: 0xffffff }));
   const wornAsphalt = () => { const m = surfaces.base('asphalt'); m.color.setRGB(2.5, 2.35, 2.1); return m; }, frontageMat = wornAsphalt(); addMergedRoads(roads, worn, wornAsphalt());
   layer(new THREE.Mesh(polygon(polygons.frontage, 0), frontageMat), -20, .14);
   // Car park bays: painted lines along both long sides and a double centre row.
@@ -141,10 +149,12 @@ export function createMhc(host) {
   // ------------------------------------------------- vehicles and people
   const p = rects.portico, walk = (r, list) => ({ route: list.map(([x, z]) => toWorld(r, x, z)), width: 2 });
   const strolls = [walk(rects.auditorium, [[27, 13], [30, 2], [33, -8]]), walk(rects.auditorium, [[28, 8], [34, 6], [40, 0]]), { route: [polygons.deck[0], polygons.deck[14] || polygons.deck[5], polygons.deck[12]], width: 2 }, { route: [polygons.court[0], polygons.court[8], polygons.court[4]], width: 2 }];
-  addCampusLife(life, { roads: lanes.filter(r => r.route.some(near)), service, paths: [...strolls, ...strolls.slice(0, 5), ...paths], parking: [polygons.carPark, polygons.motorYard, polygons.motorYard2, polygons.mallLot, ...mapped.filter(e => isRing(e) && e.tags.amenity === 'parking').map(e => wayPoints(e).slice(0, -1))], obstacles: [...obstacles, polygons.canopy] });
+  addCampusLife(life, { roads: lanes.filter(r => r.route.some(near)), service, paths: [...strolls, ...paths], parking: [polygons.carPark, polygons.motorYard, polygons.motorYard2, polygons.mallLot, ...mapped.filter(e => isRing(e) && e.tags.amenity === 'parking').map(e => wayPoints(e).slice(0, -1))], obstacles: [...obstacles, polygons.canopy] });
   // The service itself: congregation, worship team, band, ushers, comings and goings.
   const congregation = createService({ few: !!globalThis.matchMedia?.('(pointer: coarse)').matches }); traffic.addActors(congregation);
-  traffic.setRoads(drivenRoads(), 70, { y: .157 });
+  traffic.setRoads(drivenRoads(), 60, { y: .157 });
+  const yard = (r, x, z, n) => ({ ...toWorld(r, x, z), n }), solid = q => obstacles.some(o => insidePolygon(q, o)), garden = centroidXZ(polygons.gardenMain), driven = drivenRoads();
+  traffic.setPeople([...strolls, ...paths], 90, { y: .17, level: walkHeight, gatherings: [yard(rects.auditorium, 31, 7, 3), yard(rects.auditorium, 35, 1, 4), yard(rects.auditorium, 30, -3, 3), { x: garden.x - 3, z: garden.z + 2, n: 4 }, { x: garden.x + 5, z: garden.z - 3, n: 3 }], blocked: solid, onRoad: q => driven.some(r => distanceToRoute(q, r.route) < r.width / 2) });
   drape(ground); drape(roads); drape(foliage); drape(life, walkHeight);
   enhanceTree(scene);
 
@@ -162,21 +172,19 @@ export function createMhc(host) {
 
   // ------------------------------------------------------- interaction
   function placeLabels() {
-    const w = viewport.clientWidth, h = viewport.clientHeight, taken = [], indoors = insideHall(), street = camera.position.y < height(camera.position.x, camera.position.z) + 7;
-    for (const l of labels) {
-      vec.set(l.x, l.y, l.z).project(camera); const show = labelVisible && !indoors && (!street || l.id === selected) && !host.classList.contains('clean-view') && vec.z > -1 && vec.z < 1 && Math.abs(vec.x) < .98 && Math.abs(vec.y) < .98; l.el.hidden = !show; if (!show) continue;
-      l.el.style.transform = `translate(${(vec.x + 1) * w / 2}px,${(1 - vec.y) * h / 2}px) translate(-50%,-50%)`; const r = l.el.getBoundingClientRect(), hit = taken.some(q => r.left < q.right + 3 && r.right > q.left - 3 && r.top < q.bottom + 3 && r.bottom > q.top - 3); if (hit) l.el.hidden = true; else taken.push(r);
-    }
+    const street = camera.position.y < height(camera.position.x, camera.position.z) + 7; for (const l of labels) l.show = !street || l.id === selected;
+    layoutLabels(labels, { camera, viewport, shell: host.firstElementChild, visible: labelVisible && !insideHall() && !host.classList.contains('clean-view') });
   }
   function insideHall() { return camera.position.y < TERRACE + 8 && insidePolygon(camera.position, rectCorners(rects.auditorium, 3.2)); }
   function draw() { pending = false; if (!active) return; const low = walkHeight(camera.position.x, camera.position.z) + .7; if (camera.position.y < low) { camera.position.y = low; camera.lookAt(controls.target); } congregation.watch(camera); view.draw(); }
   function requestDraw() { if (active && !pending) { pending = true; requestAnimationFrame(draw); } }
   function resize() { if (!active) return; const w = Math.max(1, viewport.clientWidth), h = Math.max(1, viewport.clientHeight); camera.aspect = w / h; camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(24.5)) * Math.max(1, 1.45 / camera.aspect))); camera.updateProjectionMatrix(); renderer.setSize(w, h, false); view.setSize(w, h); requestDraw(); }
   window.addEventListener('resize', resize); controls.addEventListener('change', requestDraw);
-  function go(eye, target) { controls.target.copy(target); camera.position.copy(eye); controls.update(); requestDraw(); }
-  function jump(s) {
+  // Inside the auditorium, dragging looks around the hall instead of moving the ground.
+  function go(eye, target, { inside = false, fly = true } = {}) { controls.setMode(inside ? 'orbit' : 'earth'); controls.maxDistance = inside ? 26 : 1100; controls.flyTo(eye, target, fly ? {} : { duration: 0 }); requestDraw(); }
+  function jump(s, fly = true) {
     const place = ([x, y, z]) => { if (s.on) { const q = toWorld(rects[s.on], x, z); return new THREE.Vector3(q.x, y + TERRACE, q.z); } const c = s.at ? centroidXZ(polygons[s.at]) : { x: 0, z: 0 }; return new THREE.Vector3(c.x + x, y + TERRACE, c.z + z); };
-    go(place(s.eye), place(s.target));
+    go(place(s.eye), place(s.target), { inside: s.inside, fly });
   }
   function focus(lm, c) {
     const s = { entrance: 1, courtyard: 2, pool: 3 }[lm.id]; if (s) return jump(presets[s]);
@@ -211,8 +219,13 @@ export function createMhc(host) {
   }
   traffic.bindToggle($('.campus-traffic'));
   $('.campus-light').oninput = e => lighting(Number(e.target.value));
-  $('.campus-mobile').onclick = () => { const open = $('.campus-controls').classList.toggle('mobile-open'); $('.campus-mobile').setAttribute('aria-expanded', String(open)); };
-  $('.clean-toggle').onclick = e => { const on = host.classList.toggle('clean-view'); e.currentTarget.textContent = on ? 'Show panels' : 'Clean view'; e.currentTarget.setAttribute('aria-pressed', String(on)); requestDraw(); };
-  lighting(1); jump(presets[0]);
-  return { setActive(value) { active = value; view.setEnabled(value); if (value) { resize(); traffic.run(); } } };
+  $('.clean-toggle').onclick = e => { const on = host.classList.toggle('clean-view'); e.currentTarget.textContent = on ? 'Show panels' : 'Hide panels'; e.currentTarget.setAttribute('aria-pressed', String(on)); requestDraw(); };
+  const frame = host.firstElementChild; createPanels(frame, requestDraw);
+  const hud = createEarthHud(frame, viewport, controls, { home: () => { inspect(null); jump(presets[0]); }, unproject });
+  lighting(1); jump(presets[0], false);
+  if(import.meta.env?.DEV)globalThis.twin={controls,camera,traffic,view,scene,THREE};
+  return {
+    goTo(id) { const e = entries.get(id); if (e) { inspect(id); focus(e.lm, e.centre); } }, places: () => landmarks.map(({ id, name, short }) => ({ id, name, short })),
+    setActive(value) { active = value; view.setEnabled(value); if (value) { resize(); hud.refresh(); traffic.run(); } else controls.stop(); }
+  };
 }

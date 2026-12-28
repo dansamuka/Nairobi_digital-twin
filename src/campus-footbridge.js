@@ -35,10 +35,10 @@ export function footbridgeLayout(mapped){
     piers:{south:k(1.1),median:k(17.2),north:k(46.2)},pylon:k(-3),portal:k(41.8)};
 }
 export function footbridgeRing(layout,margin=.4){const s=layout.line.stations(0,layout.line.length),o=HALF+margin;return [...s.map(v=>layout.line.point(v,o,0)),...s.reverse().map(v=>layout.line.point(v,-o,0))].map(p=>P(p[0],p[2]));}
-/** People crossing: positions and headings on the deck. */
-export function footbridgePeople(layout,count=26){
-  const random=seededRandom(311);return Array.from({length:count},(_,i)=>{let s=(i+.2+random()*.6)/count*layout.line.length;if(Math.abs(s-layout.k(14))<7.5)s=layout.k(21.6+i%3*1.7);const north=random()<.5,o=(north?.75:-.75)+(random()-.5)*.7,f=layout.line.frame(s);
-    return {x:f.x+f.n.x*o,z:f.z+f.n.z*o,y:layout.height(s)+.01,angle:Math.atan2(f.d.x,f.d.z)+(north?0:Math.PI),k:.93+random()*.13};});
+/** The deck as a raised walkway for the people who cross it. */
+export function footbridgeWalk(layout,people=22){
+  const end=layout.line.length-1.5,n=Math.ceil(end/1.5);
+  return {width:2.4,people,raised:true,route:Array.from({length:n},(_,i)=>{const s=1.5+(end-1.5)*i/(n-1),f=layout.line.frame(s);return {x:f.x,z:f.z,y:layout.height(s)+.01};})};
 }
 
 // ---- Procedural finishes: painted, streaked concrete and grooved decking

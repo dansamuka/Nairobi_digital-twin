@@ -10,6 +10,10 @@ export function createProjection(origin) {
     project(lon, lat) {
       const [x, y] = proj4('EPSG:4326', 'EPSG:32737', [lon, lat]);
       return { x: x - ox, z: -(y - oy) };
+    },
+    unproject(x, z) {
+      const [lon, lat] = proj4('EPSG:32737', 'EPSG:4326', [x + ox, oy - z]);
+      return { lat, lon };
     }
   };
 }

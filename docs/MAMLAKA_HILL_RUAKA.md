@@ -55,4 +55,4 @@ Not confirmed by any photograph found: the corridor's finishes, the position of 
 
 ## People and movement
 
-The congregation, worship team, band, ushers and passers-by are generic invented figures. No real person is depicted, and the numbers do not describe attendance. They are drawn in the same moving layer as the traffic, sway to a common beat of 72 per minute, and can be paused with *Moving traffic & people* or hidden with *Vehicles & people*. They stay still for visitors who prefer reduced motion, and touch devices show about half as many.
+The congregation, worship team, band, ushers and passers-by are generic invented figures. No real person is depicted, and the numbers do not describe attendance. They are drawn in the same moving layer as the traffic, sway to a common beat of 72 per minute, and can be paused with *Movement* or hidden with *Vehicles & people*. They stay still for visitors who prefer reduced motion, and touch devices show about half as many.

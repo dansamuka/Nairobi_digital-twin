@@ -75,17 +75,6 @@ function emissiveWindows(group, w, h, d, cols, rows, y0 = 0) {
   }
   group.add(g); return g;
 }
-function labelSprite(text) {
-  const canvas = document.createElement('canvas'); const ctx = canvas.getContext('2d');
-  canvas.width = 640; canvas.height = 104;
-  ctx.fillStyle = 'rgba(9,14,18,.82)'; ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.strokeStyle = 'rgba(255,255,255,.16)'; ctx.strokeRect(1, 1, canvas.width - 2, canvas.height - 2);
-  ctx.fillStyle = '#fff'; ctx.font = '600 28px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(text, 320, 52, 610);
-  const tex = new THREE.CanvasTexture(canvas); tex.colorSpace = THREE.SRGBColorSpace;
-  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false }));
-  sprite.scale.set(138, 22.5, 1); sprite.userData.isLabel = true; return sprite;
-}
-
 function createKicc() {
   const g = new THREE.Group();
   const concrete = std(0x9a826b, 0.88); const dark = std(0x4a5152, 0.52, 0.12); const win = glass(0x516f72, true);
@@ -310,9 +299,9 @@ export function createLandmarkLayers(manifest) {
     const pin = new THREE.Mesh(new THREE.CylinderGeometry(3, 3, 18, 12), new THREE.MeshBasicMaterial({ color: lm.status === 'verified' ? 0xf5d36b : 0xe49968 }));
     pin.position.set(lm.local_x_m, 9, lm.local_z_m); pins.add(pin);
     const proxy = createGreyProxy(lm.id); proxy.position.set(lm.local_x_m, 0, lm.local_z_m); proxy.userData.landmark = lm;
-    const pLabel = labelSprite(lm.canonical_name); pLabel.position.y = (H[lm.id] ?? 55) + 25; proxy.add(pLabel); grey.add(proxy);
+    grey.add(proxy);
     const model = createDetailed(lm.id); model.position.set(lm.local_x_m, 0, lm.local_z_m); model.userData.landmark = lm; model.name = lm.id;
-    const label = labelSprite(lm.canonical_name); label.position.y = (H[lm.id] ?? 55) + 25; model.add(label); detailed.add(model); selectable.push(model);
+    detailed.add(model); selectable.push(model);
   }
   detailed.visible = false;
   function setNight(night) {
@@ -326,14 +315,5 @@ export function createLandmarkLayers(manifest) {
       else { m.color.setHex(m.userData.baseColor); if ('roughness' in m && m.userData.baseRoughness != null) m.roughness = m.userData.baseRoughness; if ('metalness' in m && m.userData.baseMetalness != null) m.metalness = m.userData.baseMetalness; }
     });
   }
-  function setLabels(visible) { for (const group of [grey, detailed]) group.traverse(obj => { if (obj.userData?.isLabel) obj.visible = visible; }); }
-  // Keep labels a readable, roughly constant size instead of filling the view up close.
-  const at = new THREE.Vector3();
-  function updateLabels(camera) {
-    for (const group of [grey, detailed]) if (group.visible) for (const model of group.children) for (const o of model.children) if (o.userData.isLabel) {
-      const distance = o.getWorldPosition(at).distanceTo(camera.position), width = THREE.MathUtils.clamp(distance * .185, 8, 230);
-      o.scale.set(width, width * .163, 1); o.material.opacity = THREE.MathUtils.clamp((distance - 45) / 60, 0, 1) * THREE.MathUtils.clamp(1.6 - distance / 3200, .25, 1);
-    }
-  }
-  return { updateLabels, pins, grey, detailed, selectable, setNight, setPhaseLook, setLabels, heights: H };
+  return { pins, grey, detailed, selectable, setNight, setPhaseLook, heights: H };
 }
