@@ -17,3 +17,6 @@ jobs:
       - run: npm ci
       - run: npm run check
       - run: npm run build
+      - name: Production Chrome smoke test
+        timeout-minutes: 8
+        run: node scripts/validate-campus-browser.mjs

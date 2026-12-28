@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
-import {spatialSnapshot,clippedRoutes,roadWidth} from '../src/campus-spatial.js';
+import {spatialSnapshot} from '../src/campus-spatial.js';
+import {publicRealmPlan} from '../src/campus-public-realm.js';
 import {corridors} from '../src/campus-data.js';
 import {TrafficModel} from '../src/campus-traffic.js';
 import {distanceToRoute} from '../src/campus-life.js';
 
-const roads=[];
-for(const e of spatialSnapshot.elements){const t=e.tags||{};if(e.type!=='way'||!corridors.includes(t.name)||t.bridge==='yes'||roadWidth(e)<5)continue;for(const route of clippedRoutes(e.geometry))roads.push({route,width:roadWidth(e),oneway:t.oneway==='yes',name:t.name});}
-const m=new TrafficModel(roads,{limit:130});
+// The same ground-level carriageways that the viewer uses; the Expressway is elevated.
+const roads=publicRealmPlan(spatialSnapshot.elements).routes.filter(r=>r.level==='ground'&&!r.path&&corridors.includes(r.e.tags.name)&&r.width>=5).map(r=>({route:r.route,width:r.width,name:r.e.tags.name,oneway:r.e.tags.oneway==='yes'||r.e.tags.junction==='roundabout'}));
+const m=new TrafficModel(roads,{limit:110});
 assert(m.vehicles.length>60,'Too few vehicles');
 const start=m.vehicles.map(v=>({...m.pose(v)})),travel=m.vehicles.map(()=>0);
 let clash=0,samples=0,off=0,slowest=0,jumps=0,last=null;
@@ -22,7 +23,7 @@ for(let i=0;i<20*60*5;i++){
 }
 const moving=travel.filter(t=>t>100).length;
 console.log({edges:m.edges.length,junctions:m.junctions.size,entries:m.entries.length,vehicles:m.vehicles.length,active:m.vehicles.filter(v=>v.active).length,moving,clash,samples,off,slowest:+slowest.toFixed(1),jumps,mean:+(travel.reduce((a,b)=>a+b)/travel.length/300).toFixed(1)});
-assert(moving>m.vehicles.length*.95,'Vehicles are stuck');assert(clash/samples<.004,'Vehicles overlap: '+clash);assert(off/samples<.01,'Vehicles leave the road: '+off);assert.equal(jumps,0,'Vehicles jump');
+assert(moving>m.vehicles.length*.95,'Vehicles are stuck');assert(clash/samples<.004,'Vehicles overlap: '+clash);assert(off/samples<.01,'Vehicles leave the road: '+off);assert.equal(jumps,0,'Vehicles jump');assert(slowest<150,'Someone waits too long: '+slowest);
 // Kenya drives on the left: on a two-way road the offset is to the left of travel.
 for(const e of m.edges)if(e.twin)for(let l=0;l<e.lanes;l++)assert(e.offset(l)<0,'Wrong side of the road');
 console.log(`OK: ${m.vehicles.length} vehicles kept moving for five simulated minutes, on the left and on the road`);

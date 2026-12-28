@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import {seededRandom,vehicleGeometry,vehicleMaterial,vehicleColors} from './realism.js';
 
-const ROAD_Y=.157;
+const ROAD_Y=.166;
 const kinds={car:{length:4.3,pace:1},matatu:{length:5,pace:.94},boda:{length:2,pace:1.08}};
 const key=p=>Math.round(p.x*4)+','+Math.round(p.z*4);
 
@@ -14,7 +14,7 @@ export function buildNetwork(roads){
   const link=(map,k,e)=>{if(!map.has(k))map.set(k,[]);map.get(k).push(e);};
   function edge(points,road,lanes,offset){
     const cum=[0];for(let i=1;i<points.length;i++)cum.push(cum[i-1]+Math.hypot(points[i].x-points[i-1].x,points[i].z-points[i-1].z));
-    const e={id:edges.length,points,cum,length:cum.at(-1),lanes,offset,from:key(points[0]),to:key(points.at(-1)),name:road.name||'',half:road.width/2,
+    const e={id:edges.length,points,cum,length:cum.at(-1),lanes,offset,from:key(points[0]),to:key(points.at(-1)),name:road.name||'',half:road.width/2,ring:/Round About/.test(road.name||''),
       speed:/Highway/.test(road.name)?12:/University/.test(road.name)?9.5:7};
     edges.push(e);link(outs,e.from,e);link(ins,e.to,e);return e;
   }
@@ -41,8 +41,11 @@ export function buildNetwork(roads){
     e.entry=!(ins.get(e.from)||[]).some(i=>i!==e.twin);
     e.rivals=(ins.get(e.to)||[]).filter(i=>i!==e);
   }
+  // Roundabout: circulating traffic has priority, everyone else waits for a gap.
+  const onRing=new Set(edges.filter(e=>e.ring).flatMap(e=>[e.from,e.to]));
+  for(const e of edges)e.yields=!e.ring&&onRing.has(e.to);
   // A junction is any node reached by two carriageways that also carries on.
-  const junctions=new Map();for(const [k,list] of ins)if(list.length>1&&list.some(e=>e.choices.length)&&list.some(e=>list.some(o=>o!==e&&o!==e.twin&&!(o.twin&&e.twin&&list.length===2))))junctions.set(k,{list,holder:null,time:0});
+  const junctions=new Map();for(const [k,list] of ins)if(!onRing.has(k)&&list.length>1&&list.some(e=>e.choices.length)&&list.some(e=>list.some(o=>o!==e&&o!==e.twin&&!(o.twin&&e.twin&&list.length===2))))junctions.set(k,{list,holder:null,time:0});
   return {edges,junctions};
 }
 
@@ -55,10 +58,23 @@ export class TrafficModel{
       const n=this.vehicles.length,kind=n%5===2?'matatu':n%9===4?'boda':'car';
       this.vehicles.push(this.place({kind,...kinds[kind],id:n,taste:.88+random()*.24,wait:0,force:0},e,l,s));
     }
+    this.ringRoom=Math.max(3,Math.floor(this.edges.filter(e=>e.ring).reduce((s,e)=>s+e.length*e.lanes,0)/22));
     this.entries=this.edges.filter(e=>e.entry);if(!this.entries.length)this.entries=this.edges;
     for(let i=0;i<150;i++)this.update(.2);
   }
   place(v,edge,lane,s){Object.assign(v,{edge,lane,s,v:edge.speed*.5,off:edge.offset(lane),prev:null,plan:[],active:true,born:0});this.extend(v);return v;}
+  /** True when a vehicle may join the roundabout at the end of its road. */
+  gap(v,circulating){
+    const node=v.edge.to,next=v.plan[0];if(!next?.edge.ring)return true;
+    if(circulating.length>=this.ringRoom)return false;
+    for(const o of circulating){
+      if(o.edge.from===node&&o.s<7&&(o.prev!==v.edge||o.lane===next.lane))return false;
+      let d=o.edge.length-o.s,e=o.edge;
+      for(const p of o.plan){if(e.to===node||!p.edge.ring)break;d+=p.edge.length;e=p.edge;}
+      if(e.to===node&&d<5+o.v*Math.max(.9,1.9-v.wait/25))return false;
+    }
+    return true;
+  }
   /** Choose the road ahead early enough to brake for what is on it. */
   extend(v){
     let ahead=v.edge.length-v.s,last=v.plan.at(-1)?.edge||v.edge,lane=v.plan.at(-1)?.lane??v.lane;
@@ -96,6 +112,7 @@ export class TrafficModel{
       const from=old?j.list.indexOf(old):-1;
       j.holder=waiting.find(e=>j.list.indexOf(e)>from)||waiting[0];j.time=0;j.changing=false;
     }
+    const circulating=this.vehicles.filter(v=>v.active&&v.edge.ring);
     for(const v of this.vehicles){
       if(!v.active){this.spawn(v,on);continue;}
       v.born+=dt;let gap=Infinity,lead=0;
@@ -113,6 +130,7 @@ export class TrafficModel{
       }
       const j=this.junctions.get(v.edge.to);
       if(j&&first&&v.force<=0&&(j.holder!==v.edge||(j.changing&&rest>v.v*v.v/6+1))&&rest>v.v*v.v/9)consider(rest+v.length/2-1.2,0,0);
+      if(v.edge.yields&&first&&rest<40&&!this.gap(v,circulating)&&rest>v.v*v.v/9)consider(rest+v.length/2-1.2,0,0);
       const wish=v.edge.speed*v.pace*v.taste,desired=2+v.v*1.05+Math.max(0,v.v*(v.v-lead)/4.2),g=Math.max(.3,gap);
       const accel=1.9*(1-Math.pow(v.v/wish,4)-(gap===Infinity?0:(desired/g)**2));
       v.v=Math.max(0,v.v+Math.max(-7,accel)*dt);if(gap<.6)v.v=0;
@@ -129,7 +147,8 @@ export class TrafficModel{
   }
   spawn(v,on){
     const e=this.entries[Math.floor(this.random()*this.entries.length)],lane=Math.floor(this.random()*e.lanes);
-    if((on.get(e)||[]).some(o=>o.lane===lane&&o.s<16))return;
+    // Hold new arrivals back while their road is already busy.
+    const there=(on.get(e)||[]).filter(o=>o.lane===lane);if(there.some(o=>o.s<16)||there.length>e.length/26)return;
     this.place(v,e,lane,0);if(!on.has(e))on.set(e,[]);on.get(e).push(v);
   }
 }
