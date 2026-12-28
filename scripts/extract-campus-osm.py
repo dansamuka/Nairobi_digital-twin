@@ -1,69 +1,69 @@
-#!/usr/bin/env python3
-"""Convert a downloaded OSM API /map XML extract to a scoped campus snapshot.
-Input is explicitly supplied; no external dependency or live network at build.
-Usage: python scripts/extract-campus-osm.py raw.osm YYYY-MM-DD data/campus-osm-snapshot.json
-"""
-import json, sys, xml.etree.ElementTree as ET
-from collections import Counter
-from datetime import date
-from pathlib import Path
+"""Build the offline campus snapshot from an OSM 0.6 XML map download.
 
-if len(sys.argv)!=4:
-    raise SystemExit(__doc__)
-raw,extracted,out=sys.argv[1:]
-date.fromisoformat(extracted)
-root=ET.parse(raw).getroot()
-bounds=root.find('bounds')
-bbox=[float(bounds.get(k)) for k in ('minlat','minlon','maxlat','maxlon')]
-expected=[-1.282,36.810,-1.2765,36.819]
-if any(abs(x-y)>1e-7 for x,y in zip(bbox,expected)):
-    raise ValueError(f'Expected campus extract {expected}, got {bbox}')
-nodes={n.get('id'):[float(n.get('lon')),float(n.get('lat'))] for n in root.findall('node')}
-def tags(e):return {t.get('k'):t.get('v') for t in e.findall('tag')}
-def scoped(p):
-    lon,lat=p
-    # Both main academic/engineering blocks and the western sports/CCU precinct.
-    return (36.8143<=lon<=36.81835 and -1.28095<=lat<=-1.2780) or (36.8110<=lon<=36.81435 and -1.27950<=lat<=-1.27655)
-def inbounds(p):return bbox[1]<=p[0]<=bbox[3] and bbox[0]<=p[1]<=bbox[2]
-def intersects_scope(g):
-    if any(scoped(p) for p in g):return True
-    # A large enclosing feature may have vertices outside the precinct.
-    lo,hi=min(p[0] for p in g),max(p[0] for p in g)
-    south,north=min(p[1] for p in g),max(p[1] for p in g)
-    return any(lo<=e and hi>=w and south<=n and north>=s for w,s,e,n in [(36.8143,-1.28095,36.81835,-1.2780),(36.8110,-1.27950,36.81435,-1.27655)])
-major={'University Way','Uhuru Highway','Harry Thuku Road','State House Road','Slip Road University Way','Museum Hill Exit A'}
-wanted={'building','building:part','building:levels','height','min_height','roof:shape','name','short_name','highway','lanes','width','bridge','layer','oneway','landuse','leisure','natural','amenity','place','surface','sport','operator'}
-elements=[]
-for e in root.findall('way'):
-    t=tags(e); refs=[n.get('ref') for n in e.findall('nd')]
-    if not refs or any(n not in nodes for n in refs):continue
-    g=[nodes[n] for n in refs]
-    area=g[0]==g[-1] and len(g)>=4
-    midpoint=[sum(p[0] for p in g[:-1] if area)/max(1,len(g)-1),sum(p[1] for p in g[:-1] if area)/max(1,len(g)-1)] if area else None
-    # Include complete polygons, not synthetic rectangles. No trimming of
-    # footprints or source road coordinates; scene clips long lines to its bbox.
-    include=False
-    if area and (t.get('building') or t.get('building:part')):
-        include=intersects_scope(g) and (scoped(midpoint) or any(scoped(p) for p in g))
-    elif area and (t.get('landuse')=='grass' or t.get('place')=='square' or t.get('leisure') in ['park','garden','pitch','sports_centre'] or t.get('amenity')=='parking'):
-        include=intersects_scope(g) and (scoped(midpoint) or t.get('name') in ["Chancellor's Court","University of Nairobi Sports Grounds","The Great Court"])
-    elif t.get('highway'):
-        include=(t.get('name') in major and any(inbounds(p) for p in g)) or (t.get('highway') in ['footway','pedestrian','path','steps','service'] and intersects_scope(g) and any(scoped(p) for p in g))
-    elif t.get('natural')=='tree_row':
-        include=any(scoped(p) for p in g)
-    if not include:continue
-    elements.append({'type':'way','id':int(e.get('id')),'version':int(e.get('version')),'tags':{k:v for k,v in t.items() if k in wanted},'geometry':g})
-for e in root.findall('node'):
-    t=tags(e);p=nodes[e.get('id')]
-    if scoped(p) and (t.get('natural')=='tree' or t.get('amenity')=='fountain'):
-        elements.append({'type':'node','id':int(e.get('id')),'version':int(e.get('version')),'tags':{k:v for k,v in t.items() if k in wanted},'lon':p[0],'lat':p[1]})
-relations=[]
-for e in root.findall('relation'):
-    t=tags(e)
-    if t.get('type')=='building' and any(m.get('ref')=='1408251907' for m in e.findall('member')):
-        relations.append({'id':int(e.get('id')),'version':int(e.get('version')),'tags':t,'members':[{'type':m.get('type'),'ref':int(m.get('ref')),'role':m.get('role')} for m in e.findall('member')]})
-# Keep all data IDs and map coordinates, ODbL attribution and original area.
-meta={'source':'OpenStreetMap API 0.6 map extract','sourceUrl':'https://api.openstreetmap.org/api/0.6/map?bbox=36.8100,-1.2820,36.8190,-1.2765','extracted':extracted,'license':'ODbL-1.0','attribution':'© OpenStreetMap contributors','licenseUrl':'https://www.openstreetmap.org/copyright','bbox':bbox,'selection':'Campus precincts, buildings, main road corridors, paths, greenspace, and point features; full way geometry preserved.'}
-data={'metadata':meta,'elements':sorted(elements,key=lambda e:(e['type'],e['id'])),'relations':relations}
-Path(out).write_text(json.dumps(data,ensure_ascii=False,separators=(',',':'))+'\n')
-print('Snapshot:',Counter(e['type'] for e in elements),'relations:',len(relations),'bytes:',Path(out).stat().st_size)
+Usage: python scripts/extract-campus-osm.py /path/to/area.osm YYYY-MM-DD
+Download URL and display bounds are deliberately distinct: complete ways that
+cross the display boundary are retained, not invented or truncated in the data.
+"""
+import datetime
+import json
+import pathlib
+import sys
+import xml.etree.ElementTree as ET
+
+BOUNDS = (-1.2829, 36.8095, -1.2758, 36.8205)
+URL = "https://api.openstreetmap.org/api/0.6/map?bbox=36.8090,-1.2850,36.8220,-1.2750"
+root = ET.parse(sys.argv[1]).getroot()
+extracted = datetime.date.fromisoformat(sys.argv[2]).isoformat()
+nodes = {int(n.attrib["id"]): n for n in root.findall("node")}
+ways = {int(w.attrib["id"]): w for w in root.findall("way")}
+def tags(e):
+    # Preserve spatial/architectural and identity tags without duplicating
+    # unrelated contact, Wi-Fi, language variants or other metadata.
+    keys = {"name", "short_name", "alt_name", "building", "building:part", "building:levels",
+            "building:colour", "building:material", "height", "min_height", "roof:height",
+            "roof:shape", "roof:colour", "roof:material", "roof:direction", "roof:orientation",
+            "place", "landuse", "leisure", "natural", "amenity", "highway", "footway", "junction",
+            "surface", "bridge", "tunnel", "layer", "level", "covered", "lanes", "oneway",
+            "width", "sidewalk", "sidewalk:left", "sidewalk:right", "crossing", "crossing:markings",
+            "barrier", "area", "access", "service", "operator", "type", "backrest", "armrest",
+            "material", "colour", "seats", "description", "floors", "ref", "tourism"}
+    return {t.attrib["k"]: t.attrib["v"] for t in e.findall("tag") if t.attrib["k"] in keys}
+def coord(n):
+    return [float(n.attrib["lon"]), float(n.attrib["lat"])]
+def geometry(w):
+    ids = [int(x.attrib["ref"]) for x in w.findall("nd")]
+    return [coord(nodes[i]) for i in ids] if all(i in nodes for i in ids) else []
+def touches(g):
+    s, w, n, e = BOUNDS
+    return bool(g) and min(x[0] for x in g) <= e and max(x[0] for x in g) >= w and min(x[1] for x in g) <= n and max(x[1] for x in g) >= s
+def wanted(t):
+    return t.get("place") == "square" or t.get("tourism") == "hotel" or any(k in t for k in ("building", "building:part", "highway", "landuse", "leisure")) or t.get("natural") in {"tree","wood","tree_row","grassland","water"} or t.get("barrier") in {"hedge","kerb","wall","fence","gate","bollard"} or t.get("amenity") in {"parking","fountain","bench","shelter","university"}
+selected = {i for i, w in ways.items() if wanted(tags(w)) and touches(geometry(w))}
+relations = []
+for r in root.findall("relation"):
+    t = tags(r)
+    if not (t.get("type") == "building" or t.get("type") == "multipolygon" and t.get("building")):
+        continue
+    members = [{"type": x.attrib["type"], "ref": int(x.attrib["ref"]), "role": x.attrib["role"]} for x in r.findall("member")]
+    if not any(m["type"] == "way" and m["ref"] in ways and touches(geometry(ways[m["ref"]])) for m in members):
+        continue
+    if not all(m["type"] != "way" or m["ref"] in ways and geometry(ways[m["ref"]]) for m in members):
+        continue
+    selected.update(m["ref"] for m in members if m["type"] == "way")
+    relations.append({"id": int(r.attrib["id"]), "version": int(r.attrib["version"]), "tags": t, "members": members})
+elements = []
+for i, n in nodes.items():
+    t = tags(n)
+    if touches([coord(n)]) and (t.get("natural")=="tree" or t.get("amenity") in {"bench","shelter","fountain"} or t.get("highway")=="crossing" or t.get("barrier") in {"gate","bollard"}):
+        lon, lat = coord(n)
+        elements.append({"type":"node","id":i,"version":int(n.attrib["version"]),"tags":t,"lon":lon,"lat":lat})
+for i in sorted(selected):
+    w = ways[i]
+    g = geometry(w)
+    if len(g) >= 2:
+        elements.append({"type":"way","id":i,"version":int(w.attrib["version"]),"tags":tags(w),"geometry":g})
+metadata = {"source":"OpenStreetMap API 0.6 map extract","sourceUrl":URL,"extracted":extracted,"license":"ODbL-1.0","attribution":"© OpenStreetMap contributors","licenseUrl":"https://www.openstreetmap.org/copyright","bbox":list(BOUNDS),"selection":"Campus and adjacent blocks; mapped buildings and building relations, road/footpath alignments, landscape, benches, crossings and covered structures; full way geometry preserved."}
+p = pathlib.Path(__file__).resolve().parents[1] / "data/campus-osm-snapshot.json"
+def compact(o): return json.dumps(o, ensure_ascii=False, separators=(",", ":"))
+p.write_text('{"metadata":'+compact(metadata)+',\n"elements":[\n'+',\n'.join(map(compact,elements))+'\n],\n"relations":'+compact(relations)+'}\n', encoding="utf-8")
+print(f"{len(elements)} features; {len(relations)} building relations; {p.stat().st_size} bytes")

@@ -16,8 +16,8 @@ export const landmarks=[
  {id:'chancellor',name:"Chancellor’s Court",short:"Chancellor’s Court",lat:-1.2778822,lon:36.8123822,ways:[1302874731],size:[136.6,140.4],height:0,kind:'green',fn:'Ceremonial grounds and central catering precinct context',era:'Campus grounds · date unverified',notes:'Named OSM square in the western sports precinct, north of the Central Catering Unit. The entire mapped boundary is used; the previous location was in the YMCA vicinity.',source:'https://procurement.uonbi.ac.ke/sites/procurement.uonbi.ac.ke/files/2024-02/TENDER%20FOR%20CLEANING%20AND%20GROUNDS.pdf#page=71',locationSource:'https://clinicalstudies.uonbi.ac.ke/event/university-nairobi-63rd-graduation-ceremony'}
 ];
 // Extract scope includes the western sports grounds, both campus precincts and roads.
-export const campusBbox=[-1.2820,36.8100,-1.2765,36.8190];
-export const corridors=['University Way','Uhuru Highway','Harry Thuku Road','State House Road','Slip Road University Way'];
+export const campusBbox=[-1.2829,36.8095,-1.2758,36.8205];
+export const corridors=['University Way','Uhuru Highway','Harry Thuku Road','State House Road','Slip Road University Way','Nairobi Expressway','University Way Round About'];
 export const presets=[
  {name:'Overview',target:'court',offset:[155,190,225]},
  {name:'Great Court',target:'court',offset:[85,68,105]},
@@ -37,6 +37,9 @@ export const presets=[
  {name:'UoN Footbridge',target:'university-bridge',offset:[32,21,46],y:4},
  {name:'Science Theatre · roof',target:'science-theatre',offset:[25,38,28],y:5.2},
  {name:'Chancellor’s Court',target:'chancellor',offset:[95,125,140],y:3},
+ {name:'Uhuru Highway · roundabout',target:'court',targetOffset:[-182,215],offset:[105,128,100],y:5},
+ {name:'Expressway · elevated deck',target:'court',targetOffset:[-180,60],offset:[125,65,110],y:7},
+ {name:'Campus environs',target:'center',offset:[460,680,620],y:8},
  {name:'Map audit · north up',target:'court',offset:[0,350,3],y:0},
  {name:'Aerial · full campus',target:'center',offset:[0,1080,4],y:0}
 ];
