@@ -23,8 +23,10 @@ export const corridors=[
 ];
 export const campusBbox=[-1.2815,36.8115,-1.2777,36.8185];
 export const presets=[
- {name:'Overview',target:'center',offset:[250,320,360]},
+ {name:'Overview',target:'court',offset:[155,190,225]},
  {name:'Great Court',target:'court',offset:[85,68,105]},
  {name:'UoN Towers',target:'towers',offset:[110,75,125]},
+ {name:'Courtyard',target:'court',offset:[35,13,49],y:3},
+ {name:'Street-level',target:'towers',offset:[38,10,43],y:18},
  {name:'Aerial',target:'center',offset:[0,580,4]}
 ];
