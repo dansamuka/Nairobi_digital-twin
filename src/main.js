@@ -9,7 +9,35 @@ import { createActivity } from './activity.js';
 import { createQualityManager } from './performance.js';
 import { createTour, smoothCamera } from './tour.js';
 
-const app=document.querySelector('#app');
+const shell=document.querySelector('#app');
+shell.innerHTML='<nav class="view-tabs" aria-label="Digital twin views" role="tablist"><button id="tab-cbd" role="tab" aria-controls="city-view">Nairobi CBD</button><button id="tab-campus" role="tab" aria-controls="campus-view">UoN Main Campus</button></nav><div id="city-view" class="twin-view" role="tabpanel" aria-labelledby="tab-cbd"></div><div id="campus-view" class="twin-view" role="tabpanel" aria-labelledby="tab-campus" hidden></div>';
+const app=shell.querySelector('#city-view'), campusHost=shell.querySelector('#campus-view');
+let activeView, cityStarted=false, campusStarted=false, campus;
+function selectView(view){
+  activeView=view;
+  const city=view==='cbd';
+  app.hidden=!city; campusHost.hidden=city;
+  for(const [id,selected] of [['tab-cbd',city],['tab-campus',!city]]){
+    const b=shell.querySelector('#'+id);b.setAttribute('aria-selected',String(selected));b.tabIndex=selected?0:-1;
+  }
+  if(city){
+    campus?.setActive(false);
+    if(!cityStarted){cityStarted=true;init().catch(err=>{console.error(err);ui.setStats({osm:'INIT ERROR',buildings:'—',roads:'—',rail:'—',landmarks:'—'});});}
+    else sceneKit?.resize();
+  }else{
+    tour?.stop();
+    if(!campusStarted){
+      campusStarted=true;campusHost.textContent='Loading campus…';
+      import('./campus.js').then(({createCampus})=>{campus=createCampus(campusHost);campus.setActive(activeView==='campus');}).catch(err=>{console.error(err);campusHost.textContent='Campus viewer unavailable. Reload to retry.';campusStarted=false;});
+    }else campus?.setActive(true);
+  }
+}
+const route=()=>selectView(location.hash==='#uon-campus'?'campus':'cbd');
+function navigate(view){const hash=view==='campus'?'#uon-campus':'#cbd';if(location.hash===hash)selectView(view);else location.hash=hash;}
+shell.querySelector('#tab-cbd').onclick=()=>navigate('cbd');
+shell.querySelector('#tab-campus').onclick=()=>navigate('campus');
+shell.querySelector('.view-tabs').addEventListener('keydown',e=>{if(['ArrowLeft','ArrowRight','Home','End'].includes(e.key)){e.preventDefault();const v=e.key==='Home'?'cbd':e.key==='End'?'campus':activeView==='cbd'?'campus':'cbd';navigate(v);shell.querySelector(v==='cbd'?'#tab-cbd':'#tab-campus').focus();}});
+window.addEventListener('hashchange',route);
 let phase=9, time=9.5, weather='clear', activityDensity=0.65;
 let sceneKit, projection, manifest, cameraPresets, landmarkLayers, contextLayers, terrain, rain, streetscape, activity, quality, tour;
 let labelsVisible=true;
@@ -28,7 +56,7 @@ const ui=createUI(app,{
 async function loadJson(path){const r=await fetch(path);if(!r.ok)throw new Error(`${path}: ${r.status}`);return r.json();}
 
 async function init(){
-  [manifest,cameraPresets]=await Promise.all([loadJson('./data/source_manifest.json'),loadJson('./data/camera_presets.json')]);
+  [manifest,cameraPresets]=await Promise.all([loadJson(new URL('../data/source_manifest.json',import.meta.url)),loadJson(new URL('../data/camera_presets.json',import.meta.url))]);
   projection=createProjection(manifest.coordinate_convention.origin);
   sceneKit=createScene(ui.viewport);
 
@@ -53,6 +81,7 @@ async function init(){
   applyPhase(); goToCamera(1,false);
 
   animate(sceneKit,{
+    isActive:()=>activeView==='cbd',
     update(dt){activity?.update(dt);tour?.update(dt);updateRain(rain,dt,sceneKit.camera);quality?.update(lastFps,dt);},
     onFrame(fps){lastFps=fps;ui.setFps(fps);if(frameCounter++%30===0)ui.setDiagnostics(quality.snapshot());}
   });
@@ -114,4 +143,4 @@ function setupPicking(){
   });
 }
 
-init().catch(err=>{console.error(err);ui.setStats({osm:'INIT ERROR',buildings:'—',roads:'—',rail:'—',landmarks:'—'});});
+route();
