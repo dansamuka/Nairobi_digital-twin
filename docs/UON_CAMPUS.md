@@ -19,3 +19,22 @@ Visual references (architectural vocabulary, not traced or texture-mapped photog
 - [University Dean of Students](https://academics.uonbi.ac.ke/sections/dean-students): warmer cladding and glazed entrance vocabulary.
 
 Other buildings are interpretive campus-style architecture. Building facade bay repetitions, roof masses, hedges, flowers, lane paint, sidewalks, and canopy shapes are illustrative. No new coordinates or measured heights are inferred from the photographs, and this is not a photogrammetric replica.
+
+## Roof and Fountain of Knowledge study
+
+The roof study replaces the generic rooftop boxes with six individual, footprint-clipped forms. The [university's main-campus aerial photograph](https://humanresource.uonbi.ac.ke/) and [labelled building gallery](https://finance.uonbi.ac.ke/index.php/node/576) are the primary context. The gallery image links and the [JKML aerial archive entry](https://erepository.uonbi.ac.ke/items/ae4c210c-47f6-473c-a1e7-4b80bda6d713) could not all be retrieved as images, so the available aerial photograph and accessible photographs were used rather than claiming verification of the exact rooftop plans.
+
+| Landmark | Modelled visual form | Evidence / confidence |
+| --- | --- | --- |
+| UoN Towers | Raised side cores, broad elevated metal canopy on slender supports, flat slab | [UoN project photograph](https://ipmo.uonbi.ac.ke/node/259); relative heights, rooftop equipment and hidden plan inferred |
+| Education Building | Shallow pale-blue sloping roof | Official campus aerial; pitch and detailed roof plan inferred |
+| Jomo Kenyatta Memorial Library | Two long pale sloping sections separated by a valley | Official campus aerial, [library exterior](https://uonlibrary.uonbi.ac.ke/basic-page/physical-resources); exact pitch and roof plan inferred |
+| Gandhi Wing | Flat stepped roof with pale sloping roof section | Official campus aerial, [Gandhi Wing entrance](https://academics.uonbi.ac.ke/sections/dean-students); steps and sections approximate |
+| Main Administration Block | Repeated peaked/folded roof, high glazed bays, expressed piers | [Historical Gandhi Library image](https://erepository.uonbi.ac.ke/handle/11295/57236) and [description of the former library / Administration Block](https://erepository.uonbi.ac.ke/server/api/core/bitstreams/08110ce3-2e25-49b8-a1e6-13c85d166618/content#page=2); gallery separately labels Gandhi Library and Administration Block, so building identity/placement remains provisional |
+| Taifa Hall | Low-pitched auditorium massing | [UoN venue description](https://dca.uonbi.ac.ke/basic-page/taifa-hall); roof exterior not verified, provisional geometry |
+
+The Fountain of Knowledge (Dr Yajnik Memorial Fountain) was designed by F. V. Foit in the early 1960s. References: [UoN historical account](https://sports.uonbi.ac.ke/index.php/latest-news/fountain-knowledge-icon-behold), [Business Daily historical article](https://www.businessdailyafrica.com/bd/lifestyle/society/how-did-we-forget-dr-yajnik-memorial-fountain--1994384), and [2019 Wikimedia photograph by Timothy A. Gonsalves, CC BY-SA 4.0](https://commons.wikimedia.org/wiki/File:Fountain_Knowledge_Univ_Nairobi_May19_R1600644.jpg). The original procedural model reproduces the broad observed visual characteristics: high warm-brown pierced crescent form, lower dark pierced zoomorphic form, two shallow pools, rough stone edging and trickling water. Photographs are references only; no downloaded image textures are distributed. Formal sculptural dimensions, ornament and reverse surfaces are unmeasured, as are the exact basin outlines and relative orientations. The fallback fountain position is inferred from the campus aerial, and a named mapped fountain point/way can supersede it when available. No claim is made about today's operation of the water feature.
+
+Fountain and Roof survey camera presets provide close and elevated inspections. Each roof inspector links the source and explicitly states confidence. The 3D roof geometry is clipped to the input polygon, including concave footprints; no roof asset or external runtime texture dependency has been added. Great Court and Chancellor's Court are landscape spaces rather than buildings.
+
+Validation: `npm run check` tests every roof model, finite vertex geometry, clipping area on convex and concave footprints, and fountain picking metadata; `npm run build` compiles all assets.
