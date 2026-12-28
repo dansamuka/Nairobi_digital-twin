@@ -92,3 +92,7 @@ See:
 Select **UoN Main Campus** in the top navigation (direct link: `#uon-campus`). The independent, lazy-loaded Three.js scene uses the same WGS84 → UTM 37S convention with a campus-local origin at −1.2797, 36.8165. Orbit/pan/zoom, four camera presets, clickable landmarks, layer toggles and lighting are available. Switch to Nairobi CBD to resume the original viewer; the hidden campus scene does not render, and the hidden city animation skips updates.
 
 Campus geometry is **not survey-grade**: the viewer attempts a bounded Overpass query and reports the number of matched OSM landmark polygons and road centerlines; missing geometry remains transparently approximate. WGS84 reference points, inferred locations, source URLs, fallback dimensions and interpretive heights live in `src/campus-data.js`. Tree canopies, façade detailing, road widths, and paths are stylized; no interior modeling is implied. See [campus data notes](docs/UON_CAMPUS.md).
+
+## Mamlaka Hill Chapel, Ruaka
+
+Select **Mamlaka Hill Chapel, Ruaka** (direct link: `#mamlaka-ruaka`). The chapel compound, including the auditorium interior, sits in its mapped surroundings between the Northern Bypass and Two Rivers Mall. Plan positions are good to about 1–2 m; heights are estimated. See [site notes](docs/MAMLAKA_HILL_RUAKA.md).
