@@ -6,6 +6,7 @@ import { landmarks, corridors, presets } from './campus-data.js';
 import { createCampusMaterials, createDaylight, decorateBuilding, addTrees, addRoadMarkings, addCourtPlanting } from './campus-visuals.js';
 import { addCampusRoof, roofProfiles } from './campus-roofs.js';
 import { addFountain, fountainReference } from './campus-fountain.js';
+import { addScienceBuilding, scienceProfiles } from './campus-science.js';
 import { spatialSnapshot, projectPoint, resolveLandmark, isRing, ringPoints, polygonCentroid, sourceUrl, sourceHeight, roadWidth, clippedRoutes, contextBuildings } from './campus-spatial.js';
 function polygon(points,height){
   const shape=new THREE.Shape(points.map(p=>new THREE.Vector2(p.x,-p.z)));
@@ -103,16 +104,16 @@ export function createCampus(host){
   function inspect(id){
     selected=id;paintHighlights();
     if(!id||!entries.has(id)){inspector.classList.add('hidden');return;}
-    const e=entries.get(id),lm=e.lm,roof=roofProfiles[id];
+    const e=entries.get(id),lm=e.lm,roof=roofProfiles[id],science=scienceProfiles[id];
     inspector.querySelector('h2').textContent=lm.name;
     const grid=inspector.querySelector('.inspector-grid');grid.replaceChildren();
     const confidence={mapped:'Named OSM outline', 'mapped-part':'Mapped tower part · relation 19280751','inferred-identity':'Mapped outline · identity inferred','inferred-point':'Mapped fountain point · identity inferred',context:'Mapped context outline'}[e.confidence]||'Mapped outline';
-    for(const [k,v] of [['Primary use',lm.fn],['Era / context',lm.era],['Location',confidence],['Map source',e.source.type+' '+e.source.id+' · snapshot '+spatialSnapshot.metadata.extracted],['Footprint',e.source.type==='way'?'Mapped outline':'Point only · basin shape illustrative'],['Height',lm.heightLabel||(lm.height?lm.id==='towers'?'66 m · OSM reported':lm.id==='library'?'20 m · OSM reported':'Estimated · not measured':lm.kind==='fountain'?'Sculpture · unmeasured':'Landscape')],...(roof?[['Roof form',roof.label],['Roof confidence',roof.confidence]]:lm.kind==='fountain'?[['Replica fidelity',fountainReference.confidence]]:[])]){
+    for(const [k,v] of [['Primary use',lm.fn],['Era / context',lm.era],['Location',confidence],['Map source',e.source.type+' '+e.source.id+' · snapshot '+spatialSnapshot.metadata.extracted],['Footprint',e.source.type==='way'?'Mapped outline':'Point only · basin shape illustrative'],['Height',lm.heightLabel||(lm.height?lm.id==='towers'?'66 m · OSM reported':lm.id==='library'?'20 m · OSM reported':'Estimated · not measured':lm.kind==='fountain'?'Sculpture · unmeasured':'Landscape')],...(science?[['Architecture',science.architecture],['Model confidence',science.confidence]]:[]),...(roof?[['Roof form',roof.label],['Roof confidence',roof.confidence]]:lm.kind==='fountain'?[['Replica fidelity',fountainReference.confidence]]:[])]){
       const a=document.createElement('span'),b=document.createElement('strong');a.textContent=k;b.textContent=v;grid.append(a,b);
     }
     inspector.querySelector('p').textContent=lm.notes;
     const links=inspector.querySelector('.campus-links');links.replaceChildren();
-    for(const [label,url] of [['Landmark reference',lm.source],['Location reference',lm.locationSource],...(roof?[['Roof reference',roof.source]]:lm.kind==='fountain'?[['Fountain photo',fountainReference.visual]]:[]),['Source geometry',sourceUrl(e.source)]]){
+    for(const [label,url] of [['Landmark reference',lm.source],['Location reference',lm.locationSource],...(science?[['Exterior photograph',science.visual],['Architectural detail reference',science.detail]]:[]),...(roof?[['Roof reference',roof.source]]:lm.kind==='fountain'?[['Fountain photo',fountainReference.visual]]:[]),['Source geometry',sourceUrl(e.source)]]){
       const a=document.createElement('a');a.textContent=label;a.href=url;a.target='_blank';a.rel='noopener noreferrer';links.append(a);
     }
     inspector.classList.remove('hidden');
@@ -124,7 +125,7 @@ export function createCampus(host){
     camera.position.set(t.x+p.offset[0],y+p.offset[1],t.z+p.offset[2]);controls.update();requestDraw();
   }
   for(const p of presets){const b=document.createElement('button');b.className='camera-button';b.textContent=p.name;b.onclick=()=>jump(p);$('.campus-presets').append(b);}
-  for(const lm of landmarks){const b=document.createElement('button');b.className='camera-button';b.textContent=lm.name;b.onclick=()=>{inspect(lm.id);jump(lm.id==='fountain'?presets.find(p=>p.target==='fountain'):{target:lm.id,offset:[100,95,110]});};$('.campus-list').append(b);listButtons.set(lm.id,b);}
+  for(const lm of landmarks){const b=document.createElement('button');b.className='camera-button';b.textContent=lm.name;b.onclick=()=>{inspect(lm.id);jump(lm.id==='fountain'?presets.find(p=>p.target==='fountain'):scienceProfiles[lm.id]?{target:lm.id,...scienceProfiles[lm.id].view}:{target:lm.id,offset:[100,95,110]});};$('.campus-list').append(b);listButtons.set(lm.id,b);}
   function build(elements=spatialSnapshot.elements){
     clearGroup(buildings);clearGroup(roads);clearGroup(foliage);clearGroup(landscape);entries.clear();labels.length=0;labelPane.replaceChildren();
     const landmarkIds=new Set(landmarks.flatMap(l=>l.ways));
@@ -150,8 +151,13 @@ export function createCampus(host){
       const geo=polygon(pts,lm.height);
       const mesh=new THREE.Mesh(geo,lm.kind==='fountain'?surfaces.base('pavers'):surfaces.building(lm));
       mesh.position.y=lm.height?.20:.09;if(!lm.height){mesh.renderOrder=-20;mesh.material.polygonOffset=true;mesh.material.polygonOffsetFactor=-1;mesh.material.polygonOffsetUnits=-1;}mesh.castShadow=!!lm.height;mesh.receiveShadow=true;mesh.userData.id=lm.id;buildings.add(mesh);
-      if(lm.height){addCampusRoof(buildings,pts,lm,surfaces);decorateBuilding(buildings,pts,lm,surfaces);}
       let feature=null;
+      if(scienceProfiles[lm.id]){
+        // Retain mapped base volume for outline/inspection; visible geometry
+        // is assembled from recessed cores, screen, podium and roof.
+        mesh.visible=false;mesh.castShadow=false;mesh.receiveShadow=false;
+        feature=addScienceBuilding(buildings,pts,lm,surfaces);
+      }else if(lm.height){addCampusRoof(buildings,pts,lm,surfaces);decorateBuilding(buildings,pts,lm,surfaces);}
       if(lm.kind==='fountain')feature=addFountain(buildings,center,surfaces);
       else if(lm.id==='court')addCourtPlanting(foliage,pts);
       const outline=new THREE.LineSegments(new THREE.EdgesGeometry(geo),new THREE.LineBasicMaterial({color:0xe8b754,depthTest:false,transparent:true,opacity:.86}));
@@ -160,7 +166,7 @@ export function createCampus(host){
       if(confidence==='inferred-identity')inferred++;else if(confidence==='inferred-point')points++;else mapped++;
       addLabel(lm.short,center.x,lm.height+(lm.kind==='fountain'?5.3:lm.height?5:4),center.z,()=>inspect(lm.id));
     }
-    const contextLabels=new Set([79418625,79594296,79594593,1547921388,79418234,248965456,244282966,125224209,248966938,1408833838]);
+    const contextLabels=new Set([79418625,1547921388,79418234,248965456,244282966,125224209,248966938,1408833838]);
     const contextMat=surfaces.base('stone',{color:0xc2bdb0});
     let contextCount=0;
     for(const el of contextBuildings(elements,landmarks)){

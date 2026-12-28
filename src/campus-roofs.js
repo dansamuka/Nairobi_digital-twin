@@ -9,7 +9,9 @@ export const roofProfiles={
   gandhi:{type:'terrace',label:'Stepped flat terraces and pale roof on projecting wing',confidence:'Aerial-photo interpretation',source:'https://humanresource.uonbi.ac.ke/'},
   education:{type:'gable',label:'Light-blue shallow double-slope roof',confidence:'Aerial-photo interpretation',source:'https://humanresource.uonbi.ac.ke/'},
   library:{type:'double',label:'Parallel pale pitched roof sections',confidence:'Aerial-photo interpretation',source:'https://erepository.uonbi.ac.ke/items/ae4c210c-47f6-473c-a1e7-4b80bda6d713'},
-  admin:{type:'folded',label:'Repeated folded, peaked gables and deep eaves',confidence:'Photo-referenced · former library / administration identity',source:'https://erepository.uonbi.ac.ke/server/api/core/bitstreams/08110ce3-2e25-49b8-a1e6-13c85d166618/content#page=2'}
+  admin:{type:'folded',label:'Repeated folded, peaked gables and deep eaves',confidence:'Photo-referenced · former library / administration identity',source:'https://erepository.uonbi.ac.ke/server/api/core/bitstreams/08110ce3-2e25-49b8-a1e6-13c85d166618/content#page=2'},
+  hyslop:{type:'hyslop',label:'Long pale, almost-flat roof with low edge and longitudinal seam',confidence:'Photo-referenced roofline and aerial appearance; pitch estimated',source:'https://humanresource.uonbi.ac.ke/'},
+  'science-theatre':{type:'science',label:'Two rounded low-profile roof lobes with pale south and darker north surfaces',confidence:'Aerial-photo interpretation; materials and precise roof heights estimated',source:'https://humanresource.uonbi.ac.ke/'}
 };
 
 export function roofFrame(points){
@@ -137,6 +139,43 @@ export function addCampusRoof(group,points,lm,surfaces){
         for(let i=-2;i<=2;i++)box(group,frame,[u+i*cw*.18,y+2.73,v],[.15,.28,cd],steel);
         box(group,frame,[u,y+.4,v],[cw*.8,.8,cd*.77],mk('ivory'));
       }break;
+    }
+    case 'hyslop': {
+      // Pale shallow roof plane and low edge following the mapped rectangle.
+      metal('v',1,.19,'roofMetal');parapet(.25,.16);
+      const seam=mk('roofMetal',{color:0xe6e4dc});
+      if(bounded(u,v,U*.94,.14))box(group,frame,[u,y+.20,v],[U*.94,.075,.14],seam);
+      else seam.dispose();
+      break;
+    }
+    case 'science': {
+      // Split the *actual* hourglass-shaped outline into two roof lobes.
+      // The original aerial shows a lighter southern and weathered darker
+      // northern surface, with a rounded concrete coping and one roof vent.
+      slab('roof');parapet(.38,.20);
+      const southAtU0=frame.world(u0,v).z>frame.world(u1,v).z;
+      const values=THREE.ShapeUtils.triangulateShape(local.map(p=>new THREE.Vector2(p.u,p.v)),[]);
+      const split=u0+U*.50;
+      for(const side of [-1,1]){
+        const southern=(side===-1)===southAtU0,vertices=[],uvs=[];
+        for(const ids of values){
+          const poly=clip(ids.map(i=>local[i]),'u',split,side===1);
+          for(let j=1;j+1<poly.length;j++){
+            let tri=[poly[0],poly[j],poly[j+1]];
+            const [a,b,c]=tri;
+            if((b.u-a.u)*(c.v-a.v)-(b.v-a.v)*(c.u-a.u)>0)tri=[a,c,b];
+            for(const p of tri){const w=frame.world(p.u,p.v);vertices.push(w.x,y+.035,w.z);uvs.push(p.u,p.v);}
+          }
+        }
+        meshFrom(vertices,uvs,mk(southern?'roofMetal':'roof',{color:southern?0xe5e5dc:0x9c9c96,roughness:.95,metalness:0}),group);
+      }
+      const su=u+(southAtU0?-1:1)*U*.25;
+      if(bounded(su,v,1.6,1.6)){
+        const p=frame.world(su,v);
+        const vent=new THREE.Mesh(new THREE.CylinderGeometry(.62,.75,.38,16),mk('ivory'));
+        vent.position.set(p.x,y+.24,p.z);vent.castShadow=true;vent.receiveShadow=true;group.add(vent);
+      }
+      break;
     }
     case 'folded': metal('u',Math.max(3,Math.min(9,Math.round(U/5.6))),Math.min(2.2,U*.07),'roofMetal');break;
     case 'gable': metal('v',1,Math.min(1.7,V*.075),'roofBlue');break;
