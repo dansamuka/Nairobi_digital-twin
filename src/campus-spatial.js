@@ -34,9 +34,9 @@ export function sourceUrl(e){return 'https://www.openstreetmap.org/'+e.type+'/'+
 export function sourceHeight(e){
   const tag=e.tags||{},h=Number.parseFloat(tag.height),levels=Number.parseFloat(tag['building:levels']);
   if(Number.isFinite(h)&&h>0)return {height:h,description:h+' m · OSM reported'};
-  if(tag.building==='roof')return {height:3.4,description:'Illustrative canopy elevation'};
-  if(Number.isFinite(levels)&&levels>0)return {height:Math.min(85,levels*3.2),description:'Estimated from '+levels+' mapped storeys'};
-  return {height:8,description:'Illustrative height'};
+  if(['roof','carport'].includes(tag.building))return {height:3.4,description:'Illustrative canopy elevation'};
+  if(Number.isFinite(levels)&&levels>0)return {height:levels*3.2,description:'Estimated from '+levels+' mapped storeys'};
+  return {height:tag.building==='garage'||tag.building==='shed'?3.2:tag.building==='dormitory'?12:8,description:'Illustrative height'};
 }
 export const mainRoadNames=['University Way','Uhuru Highway','Harry Thuku Road','State House Road','Slip Road University Way'];
 export function roadWidth(e){
@@ -44,7 +44,8 @@ export function roadWidth(e){
   if(Number.isFinite(w)&&w>0&&w<40)return w;
   if(['footway','path','steps','pedestrian'].includes(t.highway))return t.highway==='pedestrian'?3:1.8;
   if(Number.isFinite(lanes)&&lanes>0&&lanes<=8)return lanes*3.2;
-  return ({trunk:10,tertiary:6.5,unclassified:6,service:4,motorway_link:4.2})[t.highway]||4;
+  if(t.junction==='roundabout')return 6.4;
+  return ({motorway:6.4,trunk:10,tertiary:6.5,unclassified:6,service:4,motorway_link:4.2})[t.highway]||4;
 }
 // Liang–Barsky clip in geographic coordinates. Original vertices remain in
 // the snapshot; only the displayed road segment is clipped to the view bounds.
@@ -68,8 +69,55 @@ export function clippedRoutes(geometry,bbox=campusBbox){
 // The OSM relation partitions the Towers outline into high-rise and podium.
 // All other building:part outlines overlap their modeled parent and must not
 // be independently extruded on top of it.
-export function contextBuildings(elements,landmarks){
+export function contextBuildings(elements,landmarks,relations=snapshot.relations){
   const used=new Set(landmarks.flatMap(l=>l.ways));
   const excluded=new Set(landmarks.flatMap(l=>l.suppressWays||[]));
-  return elements.filter(e=>e.type==='way'&&isRing(e)&&!used.has(e.id)&&!excluded.has(e.id)&&(e.tags?.building||e.id===1408833838)&&(!e.tags?.['building:part']||e.id===1408833838));
+  const ways=new Map(elements.filter(isRing).map(e=>[e.id,e]));
+  const result=new Map([...ways].filter(([id,e])=>!used.has(id)&&!excluded.has(id)&&(e.tags?.building||id===1408833838)&&(!e.tags?.['building:part']||id===1408833838)));
+  // Multipolygon buildings preserve courtyards, not filled bounding boxes.
+  for(const r of relations.filter(r=>r.tags?.type==='multipolygon'&&r.tags.building)){
+    const outers=r.members.filter(m=>m.role==='outer').map(m=>ways.get(m.ref)).filter(Boolean);
+    const inners=r.members.filter(m=>m.role==='inner').map(m=>ways.get(m.ref)).filter(Boolean);
+    if(!outers.length)continue;
+    for(const outer of outers){
+      if(used.has(outer.id)||excluded.has(outer.id))continue;
+      result.set(outer.id,{...outer,tags:{...r.tags,...outer.tags},holes:inners.filter(h=>pointInPolygon(polygonCentroid(ringPoints(h)),ringPoints(outer))).map(ringPoints),relationId:r.id});
+    }
+    for(const inner of inners)result.delete(inner.id);
+  }
+  // Explicitly mapped parent/part relationships support high-rise podiums.
+  // Use a lower base only if the source has it; otherwise keep the outline
+  // and avoid guessing an unreported tower section.
+  for(const r of relations.filter(r=>r.tags?.type==='building'&&r.id!==19280751)){
+    const outer=ways.get(r.members.find(m=>m.role==='outline')?.ref);
+    if(!outer||!result.has(outer.id))continue;
+    const parts=r.members.filter(m=>m.role==='part').map(m=>ways.get(m.ref)).filter(Boolean);
+    if(!parts.length)continue;
+    const base=sourceHeight(outer).height,area=polygonAreaXZ(ringPoints(outer));
+    const groundParts=parts.filter(p=>!Number(p.tags.min_height));
+    const coverage=parts.reduce((n,p)=>n+polygonAreaXZ(ringPoints(p)),0)/area;
+    const fullBase=groundParts.find(p=>Math.abs(polygonAreaXZ(ringPoints(p))/area-1)<.015&&groundParts.some(q=>q!==p&&sourceHeight(q).height>sourceHeight(p).height+3));
+    const withRelation=(p,extra={})=>({...p,tags:{name:outer.tags.name||r.tags.name,...p.tags},relationId:r.id,parentId:outer.id,...extra});
+    if(fullBase){
+      // Explicit full-outline podium part: Nginyo and Hazina Towers.
+      result.delete(outer.id);result.set(fullBase.id,withRelation(fullBase));
+      for(const p of parts.filter(p=>p!==fullBase))result.set(p.id,withRelation(p,{minHeight:Number(p.tags.min_height)||sourceHeight(fullBase).height}));
+    }else if(coverage>=.92&&coverage<=1.08){
+      result.delete(outer.id);
+      for(const p of parts)result.set(p.id,withRelation(p));
+    }else if(groundParts.some(p=>sourceHeight(p).height>base+3)){
+      // A mapped upper part on a lower parent; when the parent height is
+      // unreported its existing visual height remains labelled illustrative.
+      for(const p of groundParts.filter(p=>sourceHeight(p).height>base+3))result.set(p.id,withRelation(p,{minHeight:base}));
+    }
+  }
+  return [...result.values()];
+}
+export function pointInPolygon(p,points){
+  let inside=false;
+  for(let i=0,j=points.length-1;i<points.length;j=i++){
+    const a=points[i],b=points[j];
+    if((a.z>p.z)!==(b.z>p.z)&&p.x<(b.x-a.x)*(p.z-a.z)/(b.z-a.z)+a.x)inside=!inside;
+  }
+  return inside;
 }
