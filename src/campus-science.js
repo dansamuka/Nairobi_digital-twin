@@ -9,7 +9,7 @@ export const scienceProfiles={
     confidence:'Photo-referenced main elevation and roofline; reverse elevation and relief simplified',
     visual:'https://ipmo.uonbi.ac.ke/node/259',
     detail:'https://archidatum.com/gallery?id=3455&node=3446',
-    view:{offset:[45,19,60],y:7.6},
+    view:{offset:[23,19,68],y:7.6},
   },
   'science-theatre':{
     architecture:'Low, rounded twin-lobed auditorium mass · two roof surfaces · curved concrete fascia',
@@ -108,7 +108,7 @@ function buildHyslop(group,points,lm,surfaces){
     for(let i=0;i<n;i++){
       const u=u0+1+span*(i+.5);
       const a=[u,BASE+.35,basev],b=[u-span*.43,screenBottom-.13,basev],c=[u+span*.43,screenBottom-.13,basev];
-      beam('aggregate',a,b,.48,.65);beam('aggregate',a,c,.48,.65);
+      beam('aggregate',a,b,.62,.77);beam('aggregate',a,c,.62,.77);
       box('groundglass',u,1.72,edge-side*1.24,span*.73,2.55,.13);
       box('blue',u,2.98,edge-side*1.13,span*.80,.10,.14);
     }

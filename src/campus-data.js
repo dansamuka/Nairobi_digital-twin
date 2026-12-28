@@ -26,7 +26,7 @@ export const presets=[
  {name:'Street-level',target:'towers',offset:[38,10,43],y:18},
  {name:'Fountain',target:'fountain',offset:[12,5,15],y:1.8},
  {name:'Roof survey',target:'court',offset:[55,205,110],y:17},
- {name:'Hyslop · facade',target:'hyslop',offset:[45,19,60],y:7.6},
+ {name:'Hyslop · facade',target:'hyslop',offset:[23,19,68],y:7.6},
  {name:'Science Theatre · roof',target:'science-theatre',offset:[48,53,50],y:3.2},
  {name:'Chancellor’s Court',target:'chancellor',offset:[95,125,140],y:3},
  {name:'Map audit · north up',target:'court',offset:[0,350,3],y:0},
