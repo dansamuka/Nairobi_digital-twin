@@ -17,6 +17,8 @@ import { addFountain, fountainReference } from './campus-fountain.js';
 import { addScienceBuilding, scienceProfiles } from './campus-science.js';
 import {administrationProfile} from './campus-administration.js';
 import {addEntrance, entranceProfiles, resolveEntrance, customBridgeWays} from './campus-entrances.js';
+import {createInteriorView} from './campus-interior-view.js';
+import './campus-interiors.css';
 const architecturalProfiles={...scienceProfiles,admin:administrationProfile,...entranceProfiles};
 import { spatialSnapshot, projectPoint, resolveLandmark, isRing, ringPoints, polygonCentroid, sourceUrl, sourceHeight, contextBuildings, pointInPolygon, wayPoints } from './campus-spatial.js';
 const polygon=polygonGeometry;
@@ -52,6 +54,17 @@ export function createCampus(host){
       <div class="campus-note">Morning · Midday · Golden Hour</div><div class="separator"></div><div class="panel-title">Data confidence</div><div class="campus-note campus-confidence">Loading reviewed OpenStreetMap geometry.</div><p class="campus-note">Mapped outlines and source IDs are retained offline. Building identity and heights are graded separately from map position. <a href="https://www.openstreetmap.org/#map=17/-1.2791/36.8148" target="_blank" rel="noopener noreferrer">Compare on OpenStreetMap</a>.</p>
     </aside>
     <section class="inspector glass-panel hidden campus-inspector" aria-live="polite"><button class="inspector-close" aria-label="Close landmark details">×</button><div class="eyebrow">LANDMARK INSPECTOR</div><h2></h2><div class="inspector-grid"></div><p></p><div class="campus-links"></div></section>
+    <aside class="campus-interior glass-panel" aria-label="Interior explorer" hidden>
+      <button class="interior-back camera-button" type="button">Back to campus</button>
+      <div class="control-row"><span><label for="interior-building">Building</label></span><select id="interior-building" name="interior-building"></select></div>
+      <div class="control-row"><span><label for="interior-floor">Floor</label></span><select id="interior-floor" name="interior-floor"></select></div>
+      <div class="control-row"><span><label for="interior-view">View</label></span><select id="interior-view" name="interior-view"></select></div>
+      <details class="interior-sources"><summary>Model accuracy and sources</summary>
+        <p class="campus-note interior-detail" aria-live="polite"></p>
+        <p class="campus-note">Room dimensions, exact partition positions and furniture placement are approximate.</p>
+        <div class="campus-links"></div>
+      </details>
+    </aside>
     <button class="mobile-controls campus-mobile" aria-expanded="false">Controls</button>
     <footer class="footer-note">Campus reference model · WGS84 to UTM 37S · © OpenStreetMap contributors · snapshot 2026-12-28 · ODbL 1.0.</footer>
   </div>`;
@@ -74,8 +87,13 @@ export function createCampus(host){
   const base=new THREE.Mesh(new THREE.PlaneGeometry(16000,16000),surfaces.base('surround'));const groundUV=base.geometry.attributes.uv;for(let i=0;i<groundUV.count;i++)groundUV.setXY(i,groundUV.getX(i)*16000,groundUV.getY(i)*16000);groundUV.needsUpdate=true;base.rotation.x=-Math.PI/2;base.position.set(-100,-.06,0);base.receiveShadow=true;base.renderOrder=-30;scene.add(base);
   const buildings=new THREE.Group(),roads=new THREE.Group(),foliage=new THREE.Group(),landscape=new THREE.Group(),life=new THREE.Group(),underground=new THREE.Group();underground.visible=false;scene.add(landscape,buildings,roads,foliage,life,underground);
   let active=false;
-  const traffic=createTrafficLayer({isActive:()=>active});
+  const traffic=createTrafficLayer({isActive:()=>active&&!interior.active});
   const view=createProgressiveRenderer({renderer,scene,camera,sun,controls,onPresent:placeLabels,overlay:traffic.scene});traffic.attach(view);
+  const interior=createInteriorView(host,camera,controls,renderer,{
+    onEnter(){view.setEnabled(false);},
+    onExit(){view.setEnabled(active);view.invalidate();requestDraw();traffic.run();},
+    redraw:requestDraw,
+  });
   const labelPane=document.createElement('div');labelPane.className='campus-labels';viewport.append(labelPane);
   const entries=new Map(),labels=[],listButtons=new Map();
   let pending=false,selected=null,hovered=null,labelVisible=true;
@@ -84,7 +102,10 @@ export function createCampus(host){
     const el=document.createElement(click?'button':'span');el.className='campus-label'+(click?'':' road-label');el.textContent=name;if(click)el.onclick=click;labelPane.append(el);labels.push({el,x,y,z,road:road||!click});
   }
   function draw(){
-    pending=false;if(active)view.draw();
+    pending=false;
+    if(!active)return;
+    if(interior.active)interior.draw();
+    else view.draw();
   }
   function placeLabels(){
     const w=viewport.clientWidth,h=viewport.clientHeight;
@@ -105,17 +126,23 @@ export function createCampus(host){
   }
   function requestDraw(){if(active&&!pending){pending=true;requestAnimationFrame(draw);}}
   function resize(){if(!active)return;const w=Math.max(1,viewport.clientWidth),h=Math.max(1,viewport.clientHeight);camera.aspect=w/h;camera.fov=THREE.MathUtils.radToDeg(2*Math.atan(Math.tan(THREE.MathUtils.degToRad(49/2))*Math.max(1,1.45/camera.aspect)));camera.updateProjectionMatrix();renderer.setSize(w,h,false);view.setSize(w,h);requestDraw();}
-  window.addEventListener('resize',resize);controls.addEventListener('change',()=>{if(camera.position.y<1.7){camera.position.y=1.7;camera.lookAt(controls.target);}requestDraw();});
+  window.addEventListener('resize',resize);controls.addEventListener('change',()=>{const minimum=interior.active ? .45 : 1.7;if(camera.position.y<minimum){camera.position.y=minimum;camera.lookAt(controls.target);}requestDraw();});
   function paintHighlights(){
     for(const [id,e] of entries){if(e.outline)e.outline.visible=id===selected||id===hovered;e.mesh.material.emissive.set(id===selected?0x916900:id===hovered?0x554500:0x000000);e.mesh.material.emissiveIntensity=.48;listButtons.get(id)?.classList.toggle('active',id===selected);}
     requestDraw();
   }
   const inspector=$('.campus-inspector');
+  const enter=document.createElement('button');
+  enter.type='button';enter.className='primary-button interior-enter';enter.textContent='Explore interior';enter.hidden=true;
+  inspector.querySelector('h2').after(enter);
   function inspect(id){
     selected=id;paintHighlights();
     if(!id||!entries.has(id)){inspector.classList.add('hidden');return;}
     const e=entries.get(id),lm=e.lm,roof=roofProfiles[id],arch=architecture[id],science=architecturalProfiles[id],contextRef=contextReferences[e.source.id];
     inspector.querySelector('h2').textContent=lm.name;
+    const interiorId=id==='osm-1408833838'?'towers':id;
+    enter.hidden=interiorId!=='towers'&&interiorId!=='library';
+    enter.onclick=enter.hidden?null:()=>interior.open(interiorId,enter);
     const grid=inspector.querySelector('.inspector-grid');grid.replaceChildren();
     const confidence={mapped:'Named OSM outline', 'mapped-part':'Mapped tower part · relation 19280751','inferred-identity':'Mapped outline · identity inferred','inferred-point':'Mapped fountain point · identity inferred','inferred-gateway':'Mapped driveway · gate position inferred','mapped-route':'Mapped bridge route',context:'Mapped context outline'}[e.confidence]||'Mapped outline';
     for(const [k,v] of [['Primary use',lm.fn],['Era / context',lm.era],['Location',confidence],['Map source',e.source.type+' '+e.source.id+' · snapshot '+spatialSnapshot.metadata.extracted],...(contextRef?[['Architecture',contextRef.summary],['Model confidence','Photo-referenced exterior interpretation']]:[]),['Geometry',lm.geometryLabel||(e.source.type==='way'?'Mapped outline':'Point only · basin shape illustrative')],['Height',lm.heightLabel||(lm.height?lm.id==='towers'?'66 m · OSM reported':lm.id==='library'?'20 m · OSM reported':'Estimated · not measured':lm.kind==='fountain'?'Sculpture · unmeasured':'Landscape')],...(arch?[['Architecture',arch.summary],['Model confidence',arch.confidence]]:science?[['Architecture',science.architecture],...(science.artwork?[['Artwork',science.artwork]]:[]),['Model confidence',science.confidence]]:[]),...(roof?[['Roof form',roof.label],['Roof confidence',roof.confidence]]:lm.kind==='fountain'?[['Replica fidelity',fountainReference.confidence]]:[])]){
@@ -301,9 +328,9 @@ export function createCampus(host){
     return ray.intersectObjects([...entries.values()].filter(e=>!e.isRoadFeature||roads.visible).flatMap(e=>e.feature&&!scienceProfiles[e.lm.id]&&!architecture[e.lm.id]?(e.lm.kind==='entrance'?[e.feature]:[e.mesh,e.feature]):[e.mesh]),true)[0]?.object.userData.id||null;
   }
   let start=null;
-  renderer.domElement.addEventListener('pointerdown',e=>{start=[e.clientX,e.clientY];});
+  renderer.domElement.addEventListener('pointerdown',e=>{if(!interior.active)start=[e.clientX,e.clientY];});
   renderer.domElement.addEventListener('pointerup',e=>{if(start&&e.button===0&&Math.hypot(e.clientX-start[0],e.clientY-start[1])<6)inspect(pick(e));start=null;});
-  renderer.domElement.addEventListener('pointermove',e=>{if(e.buttons)return;const id=pick(e);if(id!==hovered){hovered=id;renderer.domElement.style.cursor=id?'pointer':'grab';paintHighlights();}});
+  renderer.domElement.addEventListener('pointermove',e=>{if(e.buttons||interior.active)return;const id=pick(e);if(id!==hovered){hovered=id;renderer.domElement.style.cursor=id?'pointer':'grab';paintHighlights();}});
   renderer.domElement.addEventListener('pointerleave',()=>{hovered=null;start=null;paintHighlights();});
   host.querySelectorAll('[data-layer]').forEach(el=>el.onchange=()=>{if(el.dataset.layer==='labels')labelVisible=el.checked;else {({roads,foliage,life,underground})[el.dataset.layer].visible=el.checked;traffic.setVisible(roads.visible&&life.visible);view.invalidate();}requestDraw();});
   function lighting(i){
@@ -325,5 +352,5 @@ export function createCampus(host){
   $('.campus-mobile').onclick=()=>{const open=$('.campus-controls').classList.toggle('mobile-open');$('.campus-mobile').setAttribute('aria-expanded',String(open));};
   $('.clean-toggle').onclick=e=>{const on=host.classList.toggle('clean-view');e.currentTarget.textContent=on?'Show panels':'Clean view';e.currentTarget.setAttribute('aria-pressed',String(on));requestDraw();};
   build();lighting(1);jump(presets[0]);
-  return {setActive(value){active=value;view.setEnabled(value);if(value){resize();traffic.run();}}};
+  return {setActive(value){active=value;view.setEnabled(value&&!interior.active);if(value){resize();traffic.run();}}};
 }
