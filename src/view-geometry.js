@@ -1,4 +1,4 @@
-// Ground, road and disposal helpers shared by the lazy-loaded site views.
+// Ground and road geometry helpers for lazy-loaded site views.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -29,9 +29,4 @@ export function addMergedRoads(group,geometries,mat){
   if(!geometries.length){mat.dispose();return;}
   const mesh=new THREE.Mesh(mergeGeometries(geometries),mat);mesh.receiveShadow=true;group.add(mesh);
   geometries.forEach(g=>g.dispose());
-}
-export function clearGroup(group){
-  const geometries=new Set(),materials=new Set();
-  group.traverse(o=>{if(o.geometry)geometries.add(o.geometry);if(o.material)materials.add(o.material);});
-  group.clear();geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());
 }

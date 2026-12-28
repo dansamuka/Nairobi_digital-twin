@@ -52,7 +52,7 @@ const context=contextBuildings(spatialSnapshot.elements,landmarks);
 assert(!context.some(e=>[79594296,79594593].includes(e.id)),'Detailed science landmarks duplicated as context');
 assert(context.length>=70,'Mapped building context missing');
 assert(context.some(e=>e.id===1408833838)&&!context.some(e=>e.id===1408251907),'Tower podium/parent double rendering');
-assert(context.every(e=>!ways.has(e.id)&&(!e.tags['building:part']||e.id===1408833838)));
+assert(context.every(e=>!ways.has(e.id)&&(!e.tags['building:part']||e.id===1408833838||e.relationId)));
 for(const p of presets){assert(p.target==='center'||ids.has(p.target)||Object.hasOwn(entranceProfiles,p.target));assert(p.offset.length===3&&p.offset.every(Number.isFinite));if(p.targetOffset)assert(p.targetOffset.length===2&&p.targetOffset.every(Number.isFinite));}
 for(const road of corridors){
   const found=spatialSnapshot.elements.filter(e=>e.tags?.highway&&e.tags.name===road);

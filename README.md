@@ -91,9 +91,9 @@ See:
 
 ## UoN Main Campus
 
-Select **UoN Main Campus** in the top navigation (direct link: `#uon-campus`). The independent, lazy-loaded Three.js scene uses the same WGS84 → UTM 37S convention with a campus-local origin at −1.2797, 36.8165. Orbit/pan/zoom, four camera presets, clickable landmarks, layer toggles and lighting are available. Switch to Nairobi CBD to resume the original viewer; the hidden campus scene does not render, and the hidden city animation skips updates.
+Select **UoN Main Campus** in the top navigation (direct link: `#uon-campus`). The independent, lazy-loaded Three.js scene uses the same WGS84 → UTM 37S convention with a campus-local origin at −1.2797, 36.8165. Orbit/pan/zoom, camera presets for landmarks, roof surveys, the Expressway, roundabout and surroundings, clickable landmarks, layer toggles and lighting are available. Switch to Nairobi CBD to resume the original viewer; the hidden campus scene does not render, and the hidden city animation skips updates.
 
-Campus geometry is **not survey-grade**: the viewer attempts a bounded Overpass query and reports the number of matched OSM landmark polygons and road centerlines; missing geometry remains transparently approximate. WGS84 reference points, inferred locations, source URLs, fallback dimensions and interpretive heights live in `src/campus-data.js`. Tree canopies, façade detailing, road widths, and paths are stylized; no interior modeling is implied. See [campus data notes](docs/UON_CAMPUS.md).
+Campus geometry is **not survey-grade**: the viewer loads a pinned, offline OpenStreetMap extract, including 492 additional building outlines/parts in the campus and immediately adjoining blocks, mapped pedestrian routes and benches, University Way roundabout and the grade-separated Nairobi Expressway. No invented building outlines are substituted for missing map data. Source IDs, height/roof evidence and estimated details are distinguished in the inspector. Trees, façade details, street furniture dimensions, road cross-sections and unreported heights remain interpretations. See [campus data notes](docs/UON_CAMPUS.md) and [public-realm audit](docs/UON_PUBLIC_REALM.md).
 
 ## Mamlaka Hill Chapel, Ruaka
 
