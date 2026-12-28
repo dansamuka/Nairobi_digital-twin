@@ -50,15 +50,15 @@ function place(group,geometry,material,items,name){
   items.forEach((it,i)=>{o.position.set(it.x,it.y,it.z);o.rotation.set(0,it.angle||0,0);o.scale.set(...(it.s||[1,1,1]));o.updateMatrix();mesh.setMatrixAt(i,o.matrix);if(it.c!==undefined)mesh.setColorAt(i,c.set(it.c));});
   mesh.name=name;mesh.castShadow=mesh.receiveShadow=true;mesh.computeBoundingSphere();group.add(mesh);return mesh;
 }
-export function addCampusLife(group,{roads=[],service=[],paths,parking,obstacles,extra=[]}){
-  const random=seededRandom(977),parked=[...parkingPlacements(parking,obstacles,[...roads,...service,...paths]),...extra];
+export function addCampusLife(group,{roads=[],service=[],paths,parking,obstacles,extra=[],parked:given,bays=[]}){
+  const random=seededRandom(977),parked=given||[...parkingPlacements(parking,obstacles,[...roads,...service,...paths]),...extra];
   const vans=parked.filter((_,i)=>i%23===7),cars=parked.filter((_,i)=>i%23!==7);
   const colour=()=>vehicleColors[Math.floor(random()*vehicleColors.length)];
   const paint=vehicleMaterial();
   place(group,vehicleGeometry('car'),paint,cars.map(p=>({...p,y:.155,c:colour()})),'illustrative cars');
   place(group,vehicleGeometry('matatu'),paint,vans.map(p=>({...p,y:.155,c:random()<.72?0xecebe6:colour()})),'illustrative matatus');
   // Yellow bay lines beside the parked rows, as seen in the campus aerial.
-  place(group,new THREE.BoxGeometry(.09,.012,4.7),enhance(new THREE.MeshStandardMaterial({color:0xd9ab2c,roughness:.9})),parked.map(p=>({x:p.x+Math.cos(p.angle)*1.32,y:.075,z:p.z-Math.sin(p.angle)*1.32,angle:p.angle})),'parking bay lines');
+  place(group,new THREE.BoxGeometry(.09,.012,4.7),enhance(new THREE.MeshStandardMaterial({color:0xd9ab2c,roughness:.9})),[...parked,...bays].map(p=>({x:p.x+Math.cos(p.angle)*1.32,y:.075,z:p.z-Math.sin(p.angle)*1.32,angle:p.angle})),'parking bay lines');
   return {parked:cars.length+vans.length};
 }
 export function addTurf(group,points,count=17000){

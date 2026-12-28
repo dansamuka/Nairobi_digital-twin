@@ -12,7 +12,8 @@ import { lanesideParking, civilForecourt } from './campus-precinct.js';
 import {publicRealmPlan,addPublicRealm,distanceToRoute,addBelowGradeOverlay} from './campus-public-realm.js';
 import {architectureHeight,neighbourRings} from './campus-massing.js';
 import {contextReferences,contextColor,contextStyle,polygonGeometry,addContextRoof,addChapel,addAnniversary,addTheatreMarquee} from './campus-context.js';
-import { addCampusLife, addTurf } from './campus-life.js';
+import { addCampusLife, addTurf, parkingPlacements } from './campus-life.js';
+import { inTheWay } from './parking.js';
 import { createTrafficLayer } from './campus-traffic.js';
 import { addCampusRoof, roofProfiles } from './campus-roofs.js';
 import { addFountain, fountainReference } from './campus-fountain.js';
@@ -304,15 +305,21 @@ export function createCampus(host){
     const parking=elements.filter(e=>isRing(e)&&e.tags?.amenity==='parking').map(ringPoints);
     const wayRoute=id=>{const e=elements.find(e=>e.type==='way'&&e.id===id);return e?.geometry?.map(([lon,lat])=>projectPoint(lon,lat));},engineering=wayRoute(125687152);
     addFrontages(buildings,{police:wayRoute(1162006420),engineering,exit:wayRoute(918555361),road:wayRoute(73235524)},surfaces);
-    addCampusLife(life,{roads:lanes,service:others,paths,parking,obstacles,extra:engineering?lanesideParking(engineering,seededRandom(41)):[]});
     enhanceTree(scene);
-    traffic.setRoads(lanes,95);
+    // Some bays belong to moving cars; the rest hold cars that stay put.
+    const drives=others.filter(r=>r.width<5||!corridors.includes(r.e.tags.name)).map(r=>({route:r.route,width:r.width,lanes:2,oneway:r.e.tags.oneway==='yes',service:true,speed:4.2}));
+    const spots=parkingPlacements(parking,obstacles,[...lanes,...others,...paths]);
+    traffic.setRoads([...lanes,...drives],70,{placements:spots,visitors:40});
+    const bays=traffic.model.bays,kept=spots.filter(p=>!inTheWay(bays,p));
+    addCampusLife(life,{roads:lanes,service:others,paths,parking,obstacles,parked:[...kept,...(engineering?lanesideParking(engineering,seededRandom(41)).filter(p=>!inTheWay(bays,p)):[])],bays});
     // Mapped footways carry the people; those under a road stay out of sight.
     const court=entries.get('court')?.center||{x:0,z:0},solid=p=>obstacles.some(o=>pointInPolygon(p,o)),fountain=entries.get('fountain')?.center;
-    const spots=[[-14,8,4],[10,-12,3],[22,14,5],[-24,-16,3],[2,24,2],[-4,-26,4]].map(([x,z,n])=>({x:court.x+x,z:court.z+z,n}));if(fountain)spots.push({x:fountain.x-7,z:fountain.z+6,n:3},{x:fountain.x+8,z:fountain.z+3,n:2});
+    const groups=[[-14,8,4],[10,-12,3],[22,14,5],[-24,-16,3],[2,24,2],[-4,-26,4],[14,2,3],[-8,-8,5],[-30,4,3],[30,-4,2],[6,12,4],[-18,22,3],[18,-24,3],[-2,2,2],[26,24,4],[-32,-6,2]].map(([x,z,n])=>({x:court.x+x,z:court.z+z,n}));if(fountain)groups.push({x:fountain.x-7,z:fountain.z+6,n:3},{x:fountain.x+8,z:fountain.z+3,n:2},{x:fountain.x-3,z:fountain.z+10,n:4});
+    // People also cut across the lawn of the Great Court.
+    const lawn=[[[-36,-24],[-6,-4],[30,26]],[[-34,24],[4,2],[34,-22]],[[-38,0],[0,6],[38,2]]].map(l=>({width:2.6,route:l.map(([x,z])=>({x:court.x+x,z:court.z+z}))}));
     const drive=[...lanes,...others];
     const deck=hasDetailedBridge?[footbridgeWalk(hasDetailedBridge.layout)]:[];
-    traffic.setPeople([...deck,...paths.filter(r=>r.e.tags.highway!=='steps').map(r=>({route:r.route,width:r.width}))],200,{gatherings:spots.filter(p=>!solid(p)),blocked:solid,onRoad:p=>drive.some(r=>r.width>=5&&distanceToRoute(p,r.route)<r.width/2)});
+    traffic.setPeople([...deck,...lawn.filter(l=>!l.route.some(solid)),...paths.filter(r=>r.e.tags.highway!=='steps').map(r=>({route:r.route,width:r.width}))],860,{camera,focus:{x:court.x,z:court.z,r:230,weight:5},gatherings:groups.filter(p=>!solid(p)),blocked:solid,onRoad:p=>drive.some(r=>distanceToRoute(p,r.route)<r.width/2)});
     $('.campus-source').textContent='OSM snapshot · '+spatialSnapshot.metadata.extracted;
     $('.campus-source').dataset.mode='snapshot';
     $('.campus-confidence').textContent=`${mapped} mapped landmark outlines, ${inferred} unnamed candidate outlines, ${points} mapped fountain point (identity inferred). ${contextCount} context outlines/parts, ${seenRoads.size}/${corridors.length} named corridors, ${roadCount} mapped road ways, ${pathCount} pedestrian ways, ${plan.benches.length} mapped seats, ${plan.hedges.length} hedges, ${plan.roofs.length} roof/carport outlines, ${plan.barriers.length} kerb/fence/wall ways and ${treePoints.length} mapped trees. Below-grade paths are not drawn at street level. Road widths, deck heights, furniture dimensions and undocumented façades are estimates. Gate is driveway-anchored (inferred); pedestrian bridge follows the mapped route. Offline snapshot; no live map request required.`;

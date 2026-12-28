@@ -8,8 +8,8 @@ import {createPeople} from './people.js';
 const ROAD_Y=.166;
 
 /** Instanced vehicles in their own small scene, drawn over the still campus image. */
-export function createTraffic(roads,{limit,y=ROAD_Y}={}){
-  const model=new TrafficModel(roads,{limit}),group=new THREE.Group(),random=seededRandom(977),meshes={},o=new THREE.Object3D(),tint=new THREE.Color();
+export function createTraffic(roads,{limit,y=ROAD_Y,placements,visitors}={}){
+  const model=new TrafficModel(roads,{limit,placements,visitors}),group=new THREE.Group(),random=seededRandom(977),meshes={},o=new THREE.Object3D(),tint=new THREE.Color();
   group.name='moving traffic';const paint=vehicleMaterial();
   for(const kind of Object.keys(kinds)){
     const list=model.vehicles.filter(v=>v.kind===kind);if(!list.length)continue;
@@ -28,7 +28,7 @@ export function createTraffic(roads,{limit,y=ROAD_Y}={}){
     for(const {mesh,list} of Object.values(meshes)){
       list.forEach((v,i)=>{
         // Vehicles ease in and out at the edge of the map instead of popping.
-        const exit=v.route.length||v.seg.next.length?1:Math.min(1,(v.seg.length-v.s)/5),k=v.active?Math.max(.001,Math.min(1,v.born/.6,exit,1-v.gone/.8)):.001,p=v.active?model.pose(v):{x:0,z:0,angle:0};
+        const exit=!model.ending(v)?1:Math.min(1,(v.seg.length-v.s)/5),k=v.active?Math.max(.001,Math.min(1,v.born/.6,exit,1-v.gone/.8)):.001,p=v.active?model.pose(v):{x:0,z:0,angle:0};
         o.position.set(p.x,v.active?y:-50,p.z);o.rotation.set(0,p.angle,0);o.scale.setScalar(k);o.updateMatrix();mesh.setMatrixAt(i,o.matrix);
         o.position.set(p.x+lean.x,v.active?y+.02:-50,p.z+lean.z);o.scale.set((v.kind==='boda'?1:2.35)*k,1,(v.length+.7)*k);o.updateMatrix();shade.setMatrixAt(n++,o.matrix);
       });
@@ -60,7 +60,7 @@ export function createTrafficLayer({isActive}){
     const dt=Math.min(.1,(now-last)/1000);last=now;traffic?.update(dt);people?.update(dt);for(const a of actors)a.update(dt);if(traffic)traffic.model.walkers=people?onRoad():[];view?.animate();
   }
   // Where the vehicles are, for people about to cross; and who is on the road, for drivers.
-  const vehicles=()=>traffic?traffic.model.vehicles.filter(v=>v.active).map(v=>({...traffic.model.pose(v),v:v.v})):[];
+  const vehicles=()=>traffic?traffic.model.vehicles.filter(v=>v.active&&v.trip?.stage!=='parked').map(v=>({...traffic.model.pose(v),v:v.v})):[];
   const onRoad=()=>people.model.people.filter(p=>p.group.crossing);
   const layer={
     scene,
@@ -69,7 +69,7 @@ export function createTrafficLayer({isActive}){
     /** Fewer vehicles on touch devices. */
     setRoads(roads,limit,options){
       if(traffic){scene.remove(traffic.group);traffic.dispose();}
-      traffic=roads.length?createTraffic(roads,{limit:coarse?Math.round(limit*.68):limit,...options}):null;
+      traffic=roads.length?createTraffic(roads,{limit:coarse?Math.round(limit*.68):limit,...options,visitors:Math.round((options?.visitors||0)*(coarse?.7:1))}):null;
       if(traffic){traffic.setSun(direction);scene.add(traffic.group);}layer.run();
     },
     /** Other moving things drawn with the traffic: {group, update(dt)}. */
