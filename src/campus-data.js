@@ -24,7 +24,7 @@ export const presets=[
  {name:'UoN Towers',target:'towers',offset:[110,75,125]},
  {name:'Courtyard',target:'court',offset:[35,13,49],y:3},
  {name:'Street-level',target:'towers',offset:[38,10,43],y:18},
- {name:'Fountain',target:'fountain',offset:[12,5,15],y:1.8},
+ {name:'Fountain',target:'fountain',offset:[4,3.4,10.5],y:1.8},
  {name:'Roof survey',target:'court',offset:[55,205,110],y:17},
  {name:'Hyslop · facade',target:'hyslop',offset:[23,19,68],y:7.6},
  {name:'Hyslop · artwork',target:'hyslop',targetOffset:[-11.45,23.4],offset:[-14,3,30],y:9.2},

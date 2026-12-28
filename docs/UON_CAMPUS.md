@@ -10,7 +10,7 @@
 - Validation: `npm run check` checks the snapshot, source IDs, centroids, geometry, road clipping, duplicate-building prevention, and roof/fountain registry; `npm run build` compiles the module.
 
 ## Photo-referenced rendering
-The enhanced view adds original procedural concrete, stone, tile, asphalt, pavers and turf materials, a synthetic daylight environment for reflections, directional shadows, and batched facade, landscape and road details. Presets include Courtyard and Street-level. It uses the existing Three.js dependency; all visual detailing is generated locally with no imagery downloads at runtime.
+The enhanced view adds original procedural concrete, stone, tile, asphalt, pavers and turf materials, a physically based sky for reflections and haze, soft directional shadows, and batched facade, landscape and road details. Presets include Courtyard and Street-level. It uses the existing Three.js dependency; all visual detailing is generated locally with no imagery downloads at runtime.
 
 Visual references (architectural vocabulary, not traced or texture-mapped photographs):
 - [UoN Towers, university project office](https://ipmo.uonbi.ac.ke/node/259): blue glazing, pale piers, recessed bays and roof crown.
@@ -19,6 +19,18 @@ Visual references (architectural vocabulary, not traced or texture-mapped photog
 - [University Dean of Students](https://academics.uonbi.ac.ke/sections/dean-students): warmer cladding and glazed entrance vocabulary.
 
 Other buildings are interpretive campus-style architecture. Building facade bay repetitions, roof masses, hedges, flowers, lane paint, sidewalks, and canopy shapes are illustrative. No new coordinates or measured heights are inferred from the photographs, and this is not a photogrammetric replica.
+
+## Photorealism pass
+
+- **Progressive lighting** (`src/campus-render.js`): moving the camera draws one ordinary frame. When it rests, up to 72 frames (36 on touch devices, 24 on slow ones) are averaged with a jittered camera, sun and shadow-tested sky directions. This gives smooth edges, soft shadows and real ambient occlusion. It then stops, so an idle page uses no GPU time.
+- **Surfaces** (`src/realism.js`): rain streaks, red-soil splash, worn turf and patched asphalt are computed in world space, so textures no longer visibly repeat. Window panes vary in tint and some have curtains drawn.
+- **Trees**: still only at the 77 mapped OSM points. Branches, leaf cards, crown shape and species are illustrative.
+- **Neighbouring buildings**: outlines and heights are unchanged. Window rhythm, wall colours and roof coverings are illustrative and not observed.
+- **Vehicles and people** (`src/campus-life.js`): generated along mapped roads, parking areas and footways. They are not counts or observations, and one layer switch hides them.
+- **Sun direction**: morning light now comes from the east and golden hour from the west; the two were reversed. The three light settings remain representative, not computed for a date.
+- **Clean view** hides panels and labels.
+
+What still limits realism is source data rather than rendering: surveyed facade photographs for textures, a complete tree survey, and terrain. None of these is invented here.
 
 ## Roof and Fountain of Knowledge study
 

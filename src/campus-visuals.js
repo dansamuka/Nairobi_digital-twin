@@ -2,6 +2,7 @@
 // No photograph is baked onto a building; no facade dimensions are surveyed.
 import * as THREE from 'three';
 import {createScienceFinishes} from './campus-science-materials.js';
+import {enhance,buildTrees,buildShrubs} from './realism.js';
 
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 function rng(seed){return ()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};}
@@ -43,33 +44,13 @@ export function createCampusMaterials(){
     surround:surface([112,119,88],16,44),
   };
   for(const [key,t] of Object.entries(maps))t.repeat.setScalar(key==='pavers'?.55:key==='roofMetal'||key==='roofBlue'?.42:key==='grass'||key==='surround'?.20:.35);
-  const base=(key,extra={})=>new THREE.MeshStandardMaterial({map:maps[key],color:0xffffff,roughness:.92,...extra});
+  const finish={grass:['grass',1],surround:['ground',.22],asphalt:['asphalt',1],pavers:['weather',.75],roofMetal:['weather',.9],roofBlue:['weather',.8]};
+  const base=(key,extra={})=>{const [kind,amount]=finish[key]||['weather',.85];return enhance(new THREE.MeshStandardMaterial({map:maps[key],color:0xffffff,roughness:.92,...extra}),kind,{amount});};
   return {maps,base,science:createScienceFinishes(),building(lm){
     return base(({tower:'ivory',academic:'ivory',library:'stone',heritage:'terracotta',hall:'stone',green:'grass'})[lm.kind]||'stone',
       {side:THREE.DoubleSide,roughness:lm.kind==='tower'?.69:.92});
   }};
 }
-// Equirectangular synthetic daylight environment for sky and glass reflections.
-// Its ground half is intentionally mute; no location photography is implied.
-export function createDaylight(renderer,scene){
-  const w=256,h=128,d=new Uint8Array(w*h*4),random=rng(23);
-  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
-    const v=1-y/(h-1),u=x/w,i=(y*w+x)*4;
-    const horizon=Math.pow(1-Math.min(1,Math.abs(v-.5)*2),2);
-    const cloud=v<.48?Math.max(0,Math.sin(u*34+Math.sin(v*27)*2)*Math.cos(v*38+u*19)-.46)*.28:0;
-    const floor=v>.5;
-    const rgb=floor?[112+65*horizon,115+67*horizon,101+79*horizon]:[82+144*horizon,143+85*horizon,205+28*horizon];
-    for(let k=0;k<3;k++)d[i+k]=clamp(rgb[k]*(1-cloud)+246*cloud+(random()-.5)*2,0,255);
-    d[i+3]=255;
-  }
-  const sky=new THREE.DataTexture(d,w,h,THREE.RGBAFormat);sky.colorSpace=THREE.SRGBColorSpace;
-  sky.mapping=THREE.EquirectangularReflectionMapping;sky.magFilter=THREE.LinearFilter;sky.minFilter=THREE.LinearFilter;sky.needsUpdate=true;
-  const generator=new THREE.PMREMGenerator(renderer),env=generator.fromEquirectangular(sky);
-  generator.dispose();scene.background=sky;scene.environment=env.texture;scene.environmentIntensity=.65;
-  scene.fog=new THREE.FogExp2(0xc9d4d6,.00047);
-  return env;
-}
-
 function batch(group,geometry,mat,items,cast=true){
   if(!items.length){geometry.dispose();mat.dispose();return;}
   const mesh=new THREE.InstancedMesh(geometry,mat,items.length),o=new THREE.Object3D();
@@ -80,15 +61,21 @@ function batch(group,geometry,mat,items,cast=true){
   mesh.castShadow=cast;mesh.receiveShadow=true;mesh.computeBoundingSphere();group.add(mesh);return mesh;
 }
 export function decorateBuilding(group,pts,lm,materials){
-  const batches=new Map(),h=lm.height,baseY=.20;
+  const batches=new Map(),h=lm.height,baseY=.20,random=rng(1301+Math.round(h*97));
   const specs={
     concrete:{color:0xe4ded0,roughness:.83},stone:{color:0xb7a18a,roughness:.94},
-    tile:{color:0xb87b65,roughness:.82},glass:{color:0x36728d,roughness:.14,metalness:.65,envMapIntensity:1.4},
-    darkglass:{color:0x244454,roughness:.24,metalness:.5,envMapIntensity:1.25},
+    tile:{color:0xb87b65,roughness:.82},glass:{color:0xffffff,roughness:.09,metalness:.38,envMapIntensity:1.15},
+    darkglass:{color:0xffffff,roughness:.16,metalness:.3,envMapIntensity:1},
     trim:{color:0x3a4a4d,roughness:.55,metalness:.4},red:{color:0x883e32,roughness:.62},
     roof:{color:0x88877e,roughness:.91},shadow:{color:0x454846,roughness:.95}
   };
-  function add(k,p,s,a=0){if(s.some(v=>v<=0))return;if(!batches.has(k))batches.set(k,[]);batches.get(k).push({p,s,a});}
+  function add(k,p,s,a=0){if(s.some(v=>v<=0))return;if(!batches.has(k))batches.set(k,[]);
+    const item={p,s,a};
+    // Panes differ in tint, and some rooms have pale curtains drawn. No two
+    // neighbouring windows in a real facade reflect exactly the same colour.
+    if(k==='glass'){const r=random(),t=.62+random()*.6;item.c=r<.13?new THREE.Color(.30,.285,.25).multiplyScalar(.7+random()*.5):new THREE.Color(...(lm.id==='towers'?[.052,.125,.185]:[.060,.098,.118])).multiplyScalar(t);}
+    else if(k==='darkglass')item.c=new THREE.Color(.035,.052,.062).multiplyScalar(.75+random()*.5);
+    batches.get(k).push(item);}
   let signed=0;
   for(let i=0;i<pts.length;i++){const a=pts[i],b=pts[(i+1)%pts.length];signed+=a.x*b.z-b.x*a.z;}
   const sign=signed>=0?1:-1;
@@ -144,32 +131,10 @@ export function decorateBuilding(group,pts,lm,materials){
       }
     }
   }
-  for(const [k,items] of batches)batch(group,new THREE.BoxGeometry(1,1,1),new THREE.MeshStandardMaterial({...specs[k],...(['concrete','stone','tile','roof'].includes(k)?{map:materials.maps[({concrete:'ivory',stone:'stone',tile:'terracotta',roof:'roof'})[k]],color:0xffffff}: {})}),items);
+  for(const [k,items] of batches)batch(group,new THREE.BoxGeometry(1,1,1),enhance(new THREE.MeshStandardMaterial({...specs[k],...(['concrete','stone','tile','roof'].includes(k)?{map:materials.maps[({concrete:'ivory',stone:'stone',tile:'terracotta',roof:'roof'})[k]],color:0xffffff}: {})}),['concrete','stone','tile','roof'].includes(k)?'weather':'plain',{amount:.85}),items);
 }
-export function addTrees(group,points){
-  const random=rng(427),trunks=[],crowns=[],branches=[];
-  for(const p of points){
-    const size=3.2+random()*2.4, height=4.6+random()*3.8;
-    trunks.push({p:[p.x,height*.45,p.z],s:[.42+random()*.25,height,.42+random()*.25],c:0x8a7460});
-    const color=new THREE.Color().setHSL(.24+random()*.07,.48+random()*.20,.075+random()*.065);
-    for(let i=0;i<11;i++){
-      const a=i*Math.PI*2/9,r=i>=9?size*.15:size*(.38+random()*.31),dy=i>=9?size*.55:random()*1.4;
-      crowns.push({p:[p.x+Math.cos(a)*r,height+dy,p.z+Math.sin(a)*r],s:[size*(.48+random()*.20),size*(.49+random()*.22),size*(.48+random()*.20)],a:random()*6.28,c:color.clone().multiplyScalar(.85+random()*.27)});
-    }
-    branches.push({p:[p.x,height*.72,p.z],s:[.9,height*.43,.9],c:0x776351});
-  }
-  batch(group,new THREE.CylinderGeometry(.48,1,1,7),new THREE.MeshStandardMaterial({color:0xffffff,roughness:1}),trunks);
-  batch(group,new THREE.CylinderGeometry(.55,1,1,6),new THREE.MeshStandardMaterial({color:0xffffff,roughness:1}),branches);
-  const canopy=new THREE.IcosahedronGeometry(1,3),pos=canopy.attributes.position,normals=canopy.attributes.normal;
-  for(let i=0;i<pos.count;i++){
-    const x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i);
-    const rough=1+.095*Math.sin(21*x+13*z)*Math.cos(19*y-17*z);
-    pos.setXYZ(i,x*rough,y*rough,z*rough);
-    // Keep smooth canopy shading but perturb normals for fine organic texture.
-    const n=new THREE.Vector3(x+.09*Math.sin(35*y),y+.09*Math.cos(31*z),z+.09*Math.sin(29*x)).normalize();normals.setXYZ(i,n.x,n.y,n.z);
-  }
-  batch(group,canopy,new THREE.MeshStandardMaterial({color:0xffffff,roughness:1}),crowns);
-}
+// Tree positions stay exactly as mapped. Crown shape and leaves are illustrative.
+export function addTrees(group,points){return buildTrees(group,points,{seed:427,cards:280});}
 export function addRoadMarkings(group,points,width){
   const items=[];
   for(let i=1;i<points.length;i++){
@@ -180,12 +145,12 @@ export function addRoadMarkings(group,points,width){
     for(let t=3;t<len-2;t+=11)items.push({p:[a.x+ux*t,.174,a.z+uz*t],s:[.14,.026,Math.min(4,len-t)],a:angle});
     for(const side of [-1,1])items.push({p:[(a.x+b.x)/2+uz*(width/2-.55)*side,.174,(a.z+b.z)/2-ux*(width/2-.55)*side],s:[.13,.025,len],a:angle});
   }
-  batch(group,new THREE.BoxGeometry(1,1,1),new THREE.MeshStandardMaterial({color:0xe0d9bd,roughness:.95}),items,false);
+  batch(group,new THREE.BoxGeometry(1,1,1),enhance(new THREE.MeshStandardMaterial({color:0xb9b39b,roughness:.95}),'asphalt'),items,false);
 }
 
 // Low formal planting follows the lawn boundary rather than filling the lawn.
 export function addCourtPlanting(group,pts){
-  const hedge=[],flowers=[],random=rng(137);
+  const hedge=[],shrubs=[],flowers=[],random=rng(137);
   for(let i=0;i<pts.length;i++){
     const a=pts[i],b=pts[(i+1)%pts.length],dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz);
     if(len<12)continue;
@@ -193,10 +158,12 @@ export function addCourtPlanting(group,pts){
     for(let t=3;t<len-3;t+=1.35){
       if(Math.abs(t-len/2)<4)continue;
       const x=a.x+dx*t/len,z=a.z+dz*t/len;
-      hedge.push({p:[x,.58,z],s:[.89,.61,.89],c:new THREE.Color().setHSL(.24+random()*.045,.52,.09+random()*.05)});
+      hedge.push({p:[x,.42,z],s:[.74,.42,.74],c:new THREE.Color().setHSL(.23+random()*.04,.40,.07)});
+      shrubs.push({x,y:.22,z,r:1.05,h:.95});
       if(Math.abs(t-len/2)<9)for(let j=0;j<3;j++)flowers.push({p:[x+(random()-.5)*.9,.65+random()*.22,z+(random()-.5)*.9],s:[.20,.18,.20],c:random()>.5?0xb44b67:0xe7a7a4});
     }
   }
   batch(group,new THREE.IcosahedronGeometry(1,1),new THREE.MeshStandardMaterial({color:0xffffff,roughness:1}),hedge);
-  batch(group,new THREE.IcosahedronGeometry(1,0),new THREE.MeshStandardMaterial({color:0xffffff,roughness:.9}),flowers,false);
+  buildShrubs(group,shrubs,{cards:9});
+  batch(group,new THREE.IcosahedronGeometry(.6,1),new THREE.MeshStandardMaterial({color:0xffffff,roughness:.9}),flowers,false);
 }

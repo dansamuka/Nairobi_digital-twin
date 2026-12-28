@@ -70,6 +70,14 @@
 - Explicit accuracy statement and source attribution.
 - Viewable milestone acceptance document.
 
+### Photorealism pass
+- Shared facade shader for map-derived and fallback buildings: windows, weathering, roof coverings and lit rooms at night. Appearance is illustrative.
+- Sky-derived reflections and haze; shadow map follows the viewed area.
+- Lane-painted roads with mitred bends; leaf-card trees; modelled cars, matatus, boda-bodas.
+- Vehicles and trains now face their direction of travel.
+- Mapped outlines beneath a hero landmark are skipped so a building is not drawn twice.
+- Bloom output is tone-mapped correctly at dusk and night.
+
 ## Deliberately bounded / not misrepresented as authoritative
 
 The following are visually useful approximations rather than authoritative datasets, and remain labelled/documented as such:

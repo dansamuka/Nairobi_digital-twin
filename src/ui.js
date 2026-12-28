@@ -16,7 +16,7 @@ export function createUI(root, callbacks = {}) {
     <div id="viewport" class="viewport"></div>
     <header class="topbar glass-panel">
       <div class="brand-block"><div class="eyebrow">NAIROBI DIGITAL TWIN · 2026 BASELINE</div><h1 id="phaseTitle">P9 · QA + Release</h1></div>
-      <div class="top-actions"><span class="pill" id="sourcePill">OSM · loading</span><span class="pill" id="qualityPill">HIGH</span><span class="pill" id="fpsPill">— FPS</span><button id="tourButton" class="primary-button">Start tour</button></div>
+      <div class="top-actions"><span class="pill" id="sourcePill">OSM · loading</span><span class="pill" id="qualityPill">HIGH</span><span class="pill" id="fpsPill">— FPS</span><button id="tourButton" class="primary-button">Start tour</button><button type="button" class="primary-button clean-toggle">Clean view</button></div>
     </header>
     <aside class="phase-panel glass-panel"><div class="panel-title">Build phases</div><div id="phaseList" class="phase-list"></div></aside>
     <aside class="control-panel glass-panel">
@@ -45,6 +45,7 @@ export function createUI(root, callbacks = {}) {
   root.querySelector('#tourButton').onclick=()=>callbacks.onTour?.(); root.querySelector('#controlsToggle').onclick=()=>root.querySelector('.control-panel').classList.toggle('mobile-open');
   function setTimeText(hour) { let h=Math.floor(hour),m=Math.round((hour-h)*60); if(m===60){h=(h+1)%24;m=0;} root.querySelector('#timeValue').textContent=`${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}`; }
   setTimeText(9.5);
+  root.querySelector('.clean-toggle').onclick=e=>{const on=root.classList.toggle('clean-view');e.currentTarget.textContent=on?'Show panels':'Clean view';e.currentTarget.setAttribute('aria-pressed',String(on));callbacks.onLabels?.(!on&&labelsToggle.checked);};
   return {
     viewport:root.querySelector('#viewport'), phaseCount:phases.length,
     setPhase(phase){ const p=Math.max(1,Math.min(phases.length,phase)); const [id,name,desc]=phases[p-1]; [...phaseList.children].forEach((el,i)=>el.classList.toggle('active',i===p-1)); root.querySelector('#phaseTitle').textContent=`${id} · ${name}`; root.querySelector('#milestoneCard').innerHTML=`<div class="eyebrow">WHAT YOU CAN VIEW AT THIS PHASE</div><h2>${id} · ${name}</h2><p>${desc}</p>`; root.dataset.phase=String(p); },

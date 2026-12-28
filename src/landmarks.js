@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { enhance } from './realism.js';
 
 const H = {
   kicc: 105, times_tower: 140, parliament: 38, bunge_tower: 125,
@@ -16,10 +17,17 @@ const COLORS = {
 };
 
 function std(color, roughness = 0.72, metalness = 0.04, emissive = 0x000000, emissiveIntensity = 0) {
-  return new THREE.MeshStandardMaterial({ color, roughness, metalness, emissive, emissiveIntensity });
+  return enhance(new THREE.MeshStandardMaterial({ color, roughness, metalness, emissive, emissiveIntensity }), 'weather', { amount: .42 });
 }
-function glass(color = COLORS.glass) {
-  return new THREE.MeshPhysicalMaterial({ color, roughness: 0.19, metalness: 0.12, reflectivity: 0.82, clearcoat: 0.22, clearcoatRoughness: 0.22, opacity: 0.92, transparent: true });
+// Glazed walls get mullions, spandrels, varied panes and lit rooms at night from
+// the shared facade shader. Panel spacing is illustrative.
+function glass(color = COLORS.glass, radial = false) {
+  return enhance(new THREE.MeshStandardMaterial({ color, roughness: 0.19, metalness: 0.12 }), 'facade', { curtain: true, radial });
+}
+// Masonry with punched windows for civic buildings that previously read as blank
+// blocks. Window rhythm is illustrative; `top` keeps openings below the parapet.
+function masonry(color, top) {
+  return enhance(new THREE.MeshStandardMaterial({ color, roughness: .9 }), 'facade', { top });
 }
 function box(w, h, d, mat, y = h / 2) {
   const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
@@ -80,7 +88,7 @@ function labelSprite(text) {
 
 function createKicc() {
   const g = new THREE.Group();
-  const concrete = std(0x9a826b, 0.88); const dark = std(0x4a5152, 0.52, 0.12); const win = glass(0x516f72);
+  const concrete = std(0x9a826b, 0.88); const dark = std(0x4a5152, 0.52, 0.12); const win = glass(0x516f72, true);
   const body = cyl(18.5, 86, concrete, 48, 45); g.add(body);
   for (let i = 0; i < 24; i++) {
     const a = i / 24 * Math.PI * 2; const rib = box(1.05, 82, 1.8, std(0x7e6b5a, 0.85), 44);
@@ -118,10 +126,10 @@ function createTimesTower() {
 }
 function createParliament() {
   const g = new THREE.Group(); const stone = std(0xb69a78, 0.91); const trim = std(0xd0bd9b, 0.9); const roof = std(0x61594d, 0.82);
-  const main = box(110, 24, 59, stone, 12); g.add(main);
+  const main = box(110, 24, 59, masonry(0xb69a78, 24), 12); g.add(main);
   const portico = box(38, 17, 8, trim, 8.5); portico.position.z = 33; g.add(portico);
   for (let i = 0; i < 6; i++) { const c = cyl(1.5, 14, trim, 16, 7); c.position.set(-15 + i * 6, 7, 37.5); g.add(c); }
-  const wing = box(66, 18, 50, stone, 9); wing.position.x = -76; g.add(wing);
+  const wing = box(66, 18, 50, masonry(0xb69a78, 18), 9); wing.position.x = -76; g.add(wing);
   const clock = box(15, 48, 15, stone, 24); clock.position.set(20, 24, -19); g.add(clock);
   const cap = cone(11.5, 12, roof, 4, 54); cap.position.set(20, 54, -19); cap.rotation.y = Math.PI / 4; g.add(cap);
   addRoofDetails(g, 22, 24); return g;
@@ -129,13 +137,13 @@ function createParliament() {
 function createBunge() {
   const g = new THREE.Group(); const glassM = glass(0x66818a); const fin = std(0xa6a39a, 0.72, 0.08);
   const body = box(49, 116, 34, glassM, 58); g.add(body); addVerticalFins(g, 49, 116, 0.9, 10, fin, 17.4);
-  const podium = box(72, 12, 48, std(0xaaa091, 0.89), 6); g.add(podium);
+  const podium = box(72, 12, 48, masonry(0xaaa091, 12), 6); g.add(podium);
   const crown = box(54, 8, 38, std(0x4d585b, 0.48, 0.18), 120); g.add(crown); emissiveWindows(g, 46, 106, 34, 8, 19, 5); return g;
 }
 function createCityHall() {
   // Neo-classical: smooth dressed stone in white lime plaster, Mangalore clay-tile roof, English clock tower ~165 ft (50 m).
   const g = new THREE.Group(); const stone = std(0xd9d2bb, 0.85); const trim = std(0xf1e9d6, 0.9); const roof = std(0x8a4a3a, 0.85);
-  g.add(box(96, 24, 56, stone, 12)); const tower = box(17, 50, 17, stone, 25); tower.position.set(8, 25, 3); g.add(tower);
+  g.add(box(96, 24, 56, masonry(0xd9d2bb, 24), 12)); const tower = box(17, 50, 17, stone, 25); tower.position.set(8, 25, 3); g.add(tower);
   const clockFace = std(0xf4ecd8, 0.4, 0.05); const face = box(8, 8, 0.6, clockFace, 42); face.position.set(8, 42, 12); g.add(face);
   const cap = cone(12, 13, roof, 4, 57); cap.position.set(8, 57, 3); cap.rotation.y = Math.PI / 4; g.add(cap);
   for (let i = 0; i < 8; i++) { const c = cyl(1.1, 11, trim, 12, 5.5); c.position.set(-30 + i * 8, 5.5, 30); g.add(c); }
@@ -143,7 +151,7 @@ function createCityHall() {
 }
 function createSupremeCourt() {
   // Same neo-classical civic-quadrangle palette as City Hall opposite it on City Hall Way.
-  const g = new THREE.Group(); const stone = std(0xd7cfb7, 0.87); g.add(box(70, 22, 43, stone, 11));
+  const g = new THREE.Group(); const stone = std(0xd7cfb7, 0.87); g.add(box(70, 22, 43, masonry(0xd7cfb7, 22), 11));
   const portico = box(34, 15, 7, std(0xf1e9d4, 0.9), 7.5); portico.position.z = 25; g.add(portico);
   for (let i = 0; i < 5; i++) { const c = cyl(1.25, 13, std(0xf6eed9, 0.9), 14, 6.5); c.position.set(-12 + i * 6, 6.5, 29); g.add(c); }
   return g;
@@ -152,7 +160,7 @@ function createTeleposta() {
   const g = new THREE.Group(); const concrete = std(0x8d7d71, 0.84); const win = glass(0x516a6f);
   const body = cyl(29, 111, concrete, 6, 55.5); body.rotation.y = Math.PI / 6; g.add(body);
   const inner = cyl(24.5, 103, win, 6, 54); inner.rotation.y = Math.PI / 6; g.add(inner);
-  g.add(box(86, 10, 64, std(0x88776a, 0.9), 5)); addRoofDetails(g, 28, 111); emissiveWindows(g, 45, 92, 42, 7, 16, 8); return g;
+  g.add(box(86, 10, 64, masonry(0x88776a, 10), 5)); addRoofDetails(g, 28, 111); emissiveWindows(g, 45, 92, 42, 7, 16, 8); return g;
 }
 function createHolyFamily() {
   const g = new THREE.Group(); const stone = std(0xc2b59c, 0.93); const roof = std(0x6e6d68, 0.78, 0.06);
@@ -208,7 +216,7 @@ function createUap() {
 }
 function createKenyaRe() {
   // Kenya Re Towers: round modernist/brutalist tower, vertical glazing fins, layered flared crown.
-  const g = new THREE.Group(); const concrete = std(0x9a8f7c, 0.8); const win = glass(0x4d6b72); const fin = std(0x7d7263, 0.75, 0.06);
+  const g = new THREE.Group(); const concrete = std(0x9a8f7c, 0.8); const win = glass(0x4d6b72, true); const fin = std(0x7d7263, 0.75, 0.06);
   const bodyH = H.kenya_re_towers - 14;
   g.add(cyl(17, bodyH, win, 40, bodyH / 2));
   const count = 28;
@@ -225,7 +233,7 @@ function createCicPensionTowers() {
   // CIC Pension Towers: podium base, central glass core, twin tapering sculpted "wing" stacks, angular crystalline spire.
   const g = new THREE.Group(); const glassM = glass(0x3f5b66); const wingMat = std(0xcfd6d3, 0.42, 0.18);
   const podiumH = 20; const coreH = H.cic_pension_towers - podiumH - 14;
-  g.add(box(60, podiumH, 50, std(0xb9c0bb, 0.7, 0.05), podiumH / 2));
+  g.add(box(60, podiumH, 50, masonry(0xb9c0bb, podiumH), podiumH / 2));
   g.add(box(20, coreH, 16, glassM, podiumH + coreH / 2));
   for (const side of [-1, 1]) {
     const segs = 6; let wy = podiumH;
@@ -244,14 +252,14 @@ function createCicPensionTowers() {
 function createNationalArchives() {
   // Former National Bank of India HQ (1931): neo-classical, ground + 2 upper floors, grand columned entrance.
   const g = new THREE.Group(); const stone = std(0xcfc3a3, 0.88); const trim = std(0xe9dfc1, 0.9);
-  g.add(box(58, 22, 38, stone, 11));
+  g.add(box(58, 22, 38, masonry(0xcfc3a3, 22), 11));
   const cornice = box(26, 2, 8, trim, 20.5); cornice.position.z = 19.5; g.add(cornice);
   for (let i = 0; i < 6; i++) { const c = cyl(1.05, 12, trim, 14, 6); c.position.set(-9 + i * 3.6, 6, 22); g.add(c); }
   return g;
 }
 function createStation() {
   // Colonial rectilinear stone station: post-beam-pediment facade with six front columns, Roman-arch openings.
-  const g = new THREE.Group(); const warm = std(0xa88e70, 0.93); g.add(box(105, 14, 28, warm, 7));
+  const g = new THREE.Group(); const warm = std(0xa88e70, 0.93); g.add(box(105, 14, 28, masonry(0xa88e70, 14), 7));
   const center = box(38, 21, 32, std(0xb49b7d, 0.92), 10.5); g.add(center); const roof = cone(24, 10, std(0x5d5b54, 0.8), 4, 25); roof.scale.z = 0.72; roof.rotation.y = Math.PI / 4; g.add(roof);
   const trim = std(0xd6c6a8, 0.88);
   for (let i = 0; i < 6; i++) { const c = cyl(0.85, 8, trim, 12, 4); c.position.set(-40 + i * 16, 4, 14.6); g.add(c); }
@@ -319,5 +327,13 @@ export function createLandmarkLayers(manifest) {
     });
   }
   function setLabels(visible) { for (const group of [grey, detailed]) group.traverse(obj => { if (obj.userData?.isLabel) obj.visible = visible; }); }
-  return { pins, grey, detailed, selectable, setNight, setPhaseLook, setLabels, heights: H };
+  // Keep labels a readable, roughly constant size instead of filling the view up close.
+  const at = new THREE.Vector3();
+  function updateLabels(camera) {
+    for (const group of [grey, detailed]) if (group.visible) for (const model of group.children) for (const o of model.children) if (o.userData.isLabel) {
+      const distance = o.getWorldPosition(at).distanceTo(camera.position), width = THREE.MathUtils.clamp(distance * .185, 8, 230);
+      o.scale.set(width, width * .163, 1); o.material.opacity = THREE.MathUtils.clamp((distance - 45) / 60, 0, 1) * THREE.MathUtils.clamp(1.6 - distance / 3200, .25, 1);
+    }
+  }
+  return { updateLabels, pins, grey, detailed, selectable, setNight, setPhaseLook, setLabels, heights: H };
 }

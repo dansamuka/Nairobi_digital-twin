@@ -8,6 +8,7 @@ import { createStreetscape } from './streetscape.js';
 import { createActivity } from './activity.js';
 import { createQualityManager } from './performance.js';
 import { createTour, smoothCamera } from './tour.js';
+import { lightState } from './realism.js';
 
 const shell=document.querySelector('#app');
 shell.innerHTML='<nav class="view-tabs" aria-label="Digital twin views" role="tablist"><button id="tab-cbd" role="tab" aria-controls="city-view">Nairobi CBD</button><button id="tab-campus" role="tab" aria-controls="campus-view">UoN Main Campus</button></nav><div id="city-view" class="twin-view" role="tabpanel" aria-labelledby="tab-cbd"></div><div id="campus-view" class="twin-view" role="tabpanel" aria-labelledby="tab-campus" hidden></div>';
@@ -23,7 +24,7 @@ function selectView(view){
   if(city){
     campus?.setActive(false);
     if(!cityStarted){cityStarted=true;init().catch(err=>{console.error(err);ui.setStats({osm:'INIT ERROR',buildings:'—',roads:'—',rail:'—',landmarks:'—'});});}
-    else sceneKit?.resize();
+    else{sceneKit?.resize();updateEnvironment();}
   }else{
     tour?.stop();
     if(!campusStarted){
@@ -73,8 +74,9 @@ async function init(){
   ui.setStats({osm:'OSM · loading',buildings:'—',roads:'—',rail:'—',landmarks:manifest.landmarks.length});
   ui.setPhase(phase); ui.setControlAvailability(phase);
 
-  try{const osm=await fetchOsm();contextLayers=buildOsmLayers(osm,projection);addContextLayers(contextLayers);ui.setStats({osm:'LIVE · OSM',buildings:contextLayers.stats.buildingCount,roads:contextLayers.stats.roadCount,rail:contextLayers.stats.railCount,landmarks:manifest.landmarks.length});}
-  catch(err){console.warn('Using fallback context',err);contextLayers=buildFallbackContext(projection);addContextLayers(contextLayers);ui.setStats({osm:'FALLBACK · OSM unavailable',buildings:contextLayers.stats.buildingCount,roads:contextLayers.stats.roadCount,rail:contextLayers.stats.railCount,landmarks:manifest.landmarks.length});}
+  const anchors=manifest.landmarks.map(l=>({x:l.local_x_m,z:l.local_z_m}));
+  try{const osm=await fetchOsm();contextLayers=buildOsmLayers(osm,projection,anchors);addContextLayers(contextLayers);ui.setStats({osm:'LIVE · OSM',buildings:contextLayers.stats.buildingCount,roads:contextLayers.stats.roadCount,rail:contextLayers.stats.railCount,landmarks:manifest.landmarks.length});}
+  catch(err){console.warn('Using fallback context',err);contextLayers=buildFallbackContext(projection,anchors);addContextLayers(contextLayers);ui.setStats({osm:'FALLBACK · OSM unavailable',buildings:contextLayers.stats.buildingCount,roads:contextLayers.stats.roadCount,rail:contextLayers.stats.railCount,landmarks:manifest.landmarks.length});}
 
   setupPicking();
   tour=createTour(sceneKit,cameraPresets.presets,(i,smooth)=>goToCamera(i,smooth),(running)=>ui.setTourState(running));
@@ -82,7 +84,7 @@ async function init(){
 
   animate(sceneKit,{
     isActive:()=>activeView==='cbd',
-    update(dt){activity?.update(dt);tour?.update(dt);updateRain(rain,dt,sceneKit.camera);quality?.update(lastFps,dt);},
+    update(dt){sceneKit.environment.follow(sceneKit.controls.target,sceneKit.camera);landmarkLayers?.updateLabels(sceneKit.camera);activity?.update(dt);tour?.update(dt);updateRain(rain,dt,sceneKit.camera);quality?.update(lastFps,dt);},
     onFrame(fps){lastFps=fps;ui.setFps(fps);if(frameCounter++%30===0)ui.setDiagnostics(quality.snapshot());}
   });
 }
@@ -92,11 +94,8 @@ function addContextLayers(layers){sceneKit.scene.add(layers.sourceContext,layers
 
 function setMaterialPhase(){
   if(!contextLayers)return;
-  const night=sceneKit.environment.state.night; const wet=weather==='rain'&&phase>=6;
-  contextLayers.buildings.traverse(o=>{if(!o.isMesh)return;if(phase<3){o.material.color.set(0xa5aaab);o.material.roughness=0.92;o.material.metalness=0.02;}
-    else{o.material.color.set(night?0x68757a:0x8d999c);o.material.roughness=0.62;o.material.metalness=0.08;}});
-  contextLayers.roads.traverse(o=>{if(!o.isMesh)return;o.material.color.set(wet?0x252a2d:0x414648);o.material.roughness=wet?0.34:0.92;o.material.metalness=wet?0.1:0.01;});
-  contextLayers.parks.traverse(o=>{if(o.isMesh){o.material.color.set(night?0x33483a:0x5d7557);o.material.roughness=1;}});
+  const wet=weather==='rain'&&phase>=6;
+  contextLayers.roads.traverse(o=>{if(!o.isMesh)return;o.material.color.set(wet?0x8d9296:0xffffff);o.material.roughness=wet?0.22:0.95;o.material.metalness=wet?0.12:0;});
 }
 
 function updateEnvironment(){
@@ -104,6 +103,8 @@ function updateEnvironment(){
   const activeWeather=phase>=6?weather:'clear';
   sceneKit.environment.update({time:phase>=3?time:9.5,weather:activeWeather,phase});
   const night=phase>=6&&sceneKit.environment.state.night;
+  // Rooms light up through dusk instead of all at once.
+  lightState.night.value=phase>=6?Math.min(1,Math.max(0,(5-sceneKit.environment.state.sunElevation)/9)):0;
   landmarkLayers?.setNight(night); streetscape?.setNight(night); streetscape?.setWetness(activeWeather==='rain'); activity?.setNight(night);
   if(rain)rain.visible=phase>=6&&activeWeather==='rain';
   if(sceneKit.bloom)sceneKit.bloom.enabled=phase>=6&&quality?.presets?.[quality.effective]?.bloom===true&&sceneKit.environment.state.sunElevation<8;

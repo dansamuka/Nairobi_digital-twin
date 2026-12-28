@@ -19,3 +19,10 @@
 .campus-links a{color:var(--accent);text-decoration:underline;text-underline-offset:2px}
 .campus-shell .inspector-grid{grid-template-columns:1fr 1.5fr;gap:8px}
 @media(max-width:780px){.view-tabs{padding:6px 10px}.campus-shell .topbar{min-height:64px}.campus-shell .campus-source{display:inline-block!important;font-size:9px;max-width:140px;text-align:center}.campus-shell .campus-landmarks{top:auto;left:10px;right:10px;bottom:58px;width:auto;padding:8px;max-height:105px}.campus-landmarks .panel-title{margin:0 0 5px}.campus-list{flex-direction:row;overflow-x:auto}.campus-list .camera-button{flex:none;white-space:nowrap}.campus-landmarks .separator,.campus-landmarks .campus-note{display:none}.campus-shell .campus-inspector{left:10px;right:10px;top:86px;max-height:45vh;width:auto}.campus-label{font-size:9px;padding:4px}.campus-label.road-label{font-size:8px}}
+.muted-note{margin-left:4px;color:var(--muted);font-size:10px}
+/* Clean view: hide every panel except the button that brings them back. */
+.clean-view .glass-panel:not(.topbar),.clean-view .mobile-controls,.clean-view .footer-note{display:none!important}
+.clean-view .topbar{left:auto;width:auto;min-height:0;padding:0;background:none;border-color:transparent;box-shadow:none;backdrop-filter:none}
+.clean-view .topbar .brand-block,.clean-view .topbar .pill,.clean-view .topbar #tourButton{display:none!important}
+.clean-view .topbar .clean-toggle{background:rgba(8,15,20,.72)}
+@media(max-width:780px){.top-actions{flex-wrap:nowrap;gap:6px}.top-actions .primary-button{font-size:11px;padding:7px 9px;white-space:nowrap}.app-shell:not(.campus-shell) .brand-block .eyebrow{display:none}}
