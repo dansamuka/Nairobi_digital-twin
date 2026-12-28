@@ -56,3 +56,7 @@ No third-party texture, model or image may be committed under `assets/` unless t
 ### UoN campus spatial snapshot
 
 `data/campus-osm-snapshot.json` is a scoped derivative of the OpenStreetMap API map data retrieved on 2026-12-28. The snapshot preserves map element IDs, versions, relevant tags, WGS84 geometry, source URL, extraction date and licence metadata. The snapshot database is distributed under ODbL 1.0 and is separately accessible in source form. The 3D campus view displays © OpenStreetMap contributors attribution and links to OpenStreetMap; the repository's separately authored procedural rendering code and artwork are not OSM data. See [campus spatial audit](docs/UON_CAMPUS_SPATIAL_AUDIT.md).
+
+### Mamlaka Hill Chapel Ruaka
+
+`data/mhc-osm-snapshot.json` is an OpenStreetMap API extract retrieved on 2026-12-28, distributed under ODbL 1.0 with element IDs and versions retained. `data/mhc-site.json` holds outlines read by eye from Esri World Imagery; no imagery is stored. Check Esri's terms before using that layout commercially. Church photographs were viewed as references only. See [site notes](docs/MAMLAKA_HILL_RUAKA.md).
