@@ -1,10 +1,11 @@
-// Campus entrances and the University Way footbridge. The bridge uses the
-// exact OSM centreline including both mapped stair branches. The gate is only
+// Campus entrances and the University Way footbridge. The bridge model is in
+// campus-footbridge.js. The gate is only
 // anchored to a nearby mapped driveway: its identity/position is provisional.
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {projectPoint} from './campus-spatial.js';
 import {enhance} from './realism.js';
+import {addFootbridge,footbridgeLayout} from './campus-footbridge.js';
 
 export const entranceProfiles={
   'main-gate':{
@@ -21,13 +22,13 @@ export const entranceProfiles={
   'university-bridge':{
     id:'university-bridge',name:'University Way Footbridge',short:'UoN Footbridge',kind:'entrance',
     fn:'Pedestrian link between the university and the city centre',era:'Existing bridge · construction date not independently confirmed',
-    notes:'The north–south bridge centreline and two stair branches use OSM ways 582460174, 1313668173 and 1313895329. Deck heights, width, rails, supports, stair geometry and colours remain illustrative; no other bridge’s engineering specifications are assigned to this model.',
+    notes:'Yellow and grey painted girder with a tall portal at the campus end. The centreline over University Way follows OSM way 582460174; both long ramps and both stairs follow satellite imagery. Heights are read by proportion, and the painted lettering omits the road agency name and emblem.',
     source:'https://www.standardmedia.co.ke/entertainment/news/article/2001240841/from-prostitution-to-muggings-the-university-of-nairobi-footbridge-infamous-for-wrong-businesses',
     locationSource:'https://www.openstreetmap.org/way/582460174',
     visual:'https://wanderlog.com/place/details/11129887/uoncentral-police-station-footbridge',
-    architecture:'Raised concrete pedestrian deck · open steel railings · sloping approaches and stair connections',
-    confidence:'Mapped route and stair branches; elevations and structure illustrative, not surveyed',
-    sourceId:582460174,stairIds:[1313668173,1313895329],geometryLabel:'Mapped centreline and stair routes',heightLabel:'Estimated deck elevation · not surveyed',view:{offset:[32,21,46],y:4}
+    architecture:'Yellow and grey painted concrete girder · flared pier heads · ribbed portal frame · grooved deck · long ramps and two stairs',
+    confidence:'Photo-referenced east side, piers, portal and deck; west side, stairs and ramp undersides partly assumed',
+    sourceId:582460174,stairIds:[1313668173,1313895329],geometryLabel:'Mapped centreline; ramps and stairs from imagery',heightLabel:'Deck 6.35 m, portal 16 m · proportioned from photographs',view:{offset:[33,1.5,27],y:7}
   }
 };
 export const customBridgeWays=new Set([entranceProfiles['university-bridge'].sourceId,...entranceProfiles['university-bridge'].stairIds]);
@@ -44,9 +45,9 @@ export function resolveEntrance(id,elements){
     const center=route[1]||route[0],a=route[0],b=route.at(-1),angle=Math.atan2(b.x-a.x,b.z-a.z);
     return {profile,source,route,center,angle,confidence:'inferred-gateway'};
   }
-  const stairs=profile.stairIds.map(id=>way(elements,id)).filter(Boolean).map(projected);
+  const layout=footbridgeLayout(route),stairs=layout.stairs;
   const center={x:(route[1].x+route[2].x)/2,z:(route[1].z+route[2].z)/2};
-  return {profile,source,route,stairs,center,confidence:'mapped-route'};
+  return {profile,source,route,layout,stairs,center,confidence:'mapped-route'};
 }
 function builder(group,surfaces){
   const materials={
@@ -114,75 +115,9 @@ function gate(parent,r,surfaces){
   box('dark',[0,roofY(0)-.47,-1.35],[.28,.35,.045]);
   return final(r.profile.id);
 }
-export function bridgeHeights(route){return route.map((p,i)=>i===0||i===route.length-1?.20:5.2);}
-/** Deck line: level past the campus drive, then a stair flight down to the mapped end. */
-export function bridgeDeck(route){
-  const heights=bridgeHeights(route),n=route.length;if(n<4)return {deck:route,heights,stair:null};
-  const a=route[n-2],b=route[n-1],k=.885,top={x:a.x+(b.x-a.x)*k,z:a.z+(b.z-a.z)*k};
-  return {deck:[...route.slice(0,n-1),top],heights:[...heights.slice(0,n-1),heights[n-2]],stair:[top,b]};
-}
 function bridge(parent,r,surfaces){
-  const group=new THREE.Group();group.name='University Way mapped footbridge';parent.add(group);
-  const {add,box,beam,final}=builder(group,surfaces),{deck:route,heights,stair:end}=bridgeDeck(r.route);
-  const width=3.35,rail=1.18,deck=.42,wall=.92;
-  // Joined mitered deck at every mapped vertex. Coordinates remain exactly
-  // those of the source way; only cross-section and heights are illustrative.
-  const offsets=route.map((p,i)=>{
-    const a=route[Math.max(0,i-1)],b=route[Math.min(route.length-1,i+1)];
-    const d=len(a,b);return {x:(b.z-a.z)/d,z:-(b.x-a.x)/d};
-  });
-  const point=(i,sign,delta=0,w=width)=>new THREE.Vector3(route[i].x+offsets[i].x*sign*w*.5,heights[i]+delta,route[i].z+offsets[i].z*sign*w*.5);
-  function slab(k,p){
-    const v=[],uv=[];for(const ix of [[0,1,2],[0,2,3],[4,6,5],[4,7,6],[0,4,5],[0,5,1],[1,5,6],[1,6,2],[2,6,7],[2,7,3],[3,7,4],[3,4,0]])for(const j of [...ix].reverse()){v.push(...p[j].toArray());uv.push(p[j].x+p[j].y,p[j].z+p[j].y);}
-    const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(v,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.computeVertexNormals();add(k,g);
-  }
-  for(let i=0;i+1<route.length;i++){
-    const ring=(y,w0,w1)=>[point(i,w0<0?-1:1,y,Math.abs(w0)),point(i,w1<0?-1:1,y,Math.abs(w1)),point(i+1,w1<0?-1:1,y,Math.abs(w1)),point(i+1,w0<0?-1:1,y,Math.abs(w0))];
-    slab('slab',[...ring(0,-width,width),...ring(-deck,-width,width)]);
-    // Two longitudinal beams carry the deck.
-    for(const c of [-1,1])slab('concrete',[...ring(-deck,...(c<0?[-2.5,-1.3]:[1.3,2.5])),...ring(-deck-.72,...(c<0?[-2.5,-1.3]:[1.3,2.5]))]);
-    // Solid cast-concrete parapets topped by a steel handrail.
-    for(const sign of [-1,1]){
-      const o=width+.16,t=width-.14;slab('slab',[...ring(wall,...(sign<0?[-o,-t]:[t,o])),...ring(-deck*.8,...(sign<0?[-o,-t]:[t,o]))]);
-      const start=point(i,sign),finish=point(i+1,sign),up=h=>new THREE.Vector3(0,h,0),count=Math.ceil(start.distanceTo(finish)/2.2);
-      beam('steel',start.clone().add(up(rail)),finish.clone().add(up(rail)),.075,.075);
-      for(let j=i?1:0;j<=count;j++){const p=start.clone().lerp(finish,j/count);beam('steel',p.clone().add(up(wall-.05)),p.clone().add(up(rail)),.05,.05);}
-    }
-  }
-  // Round piers with crossheads: on the ramp, in the median between the two
-  // mapped carriageways, and along the verge north of University Way.
-  for(const [i,list] of [[0,[.62]],[1,[.02,.44,.97]],[2,[.32,.64]]]){
-    const a=route[i],b=route[i+1];if(!b)continue;
-    for(const t of list){
-      const h=THREE.MathUtils.lerp(heights[i],heights[i+1],t)-deck-.72;if(h<.8)continue;
-      const x=THREE.MathUtils.lerp(a.x,b.x,t),z=THREE.MathUtils.lerp(a.z,b.z,t),angle=Math.atan2(b.x-a.x,b.z-a.z);
-      add('concrete',new THREE.CylinderGeometry(.44,.44,h-.5,20).translate(x,(h-.5)/2,z));box('concrete',[x,h-.27,z],[3.1,.54,.95],angle);box('slab',[x,.16,z],[1.5,.32,1.5],angle);
-    }
-  }
-  // Two mapped stair routes connect the bridge level to the ground. Their
-  // segments distribute steps by travel distance, avoiding a flat ribbon.
-  for(const stair of [...r.stairs,...(end?[end]:[])]){
-    let closest=0;for(let i=1;i<route.length;i++)if(len(stair[0],route[i])<len(stair[0],route[closest]))closest=i;
-    const wide=stair===end?width-.3:2.05,top=heights[closest],total=stair.slice(1).reduce((a,b,i)=>a+len(stair[i],b),0);let travelled=0;
-    for(let i=1;i<stair.length;i++){
-      const a=stair[i-1],b=stair[i],l=len(a,b),steps=Math.max(2,Math.ceil(l/.30)),angle=Math.atan2(b.x-a.x,b.z-a.z);
-      const h0=THREE.MathUtils.lerp(top,.20,travelled/total),h1=THREE.MathUtils.lerp(top,.20,(travelled+l)/total);
-      for(let j=0;j<steps;j++){
-        const t=(j+.5)/steps,y=THREE.MathUtils.lerp(h0,h1,j/steps),x=THREE.MathUtils.lerp(a.x,b.x,t),z=THREE.MathUtils.lerp(a.z,b.z,t);
-        box('slab',[x,y-.16,z],[wide,.32+Math.abs(h0-h1)/steps,l/steps+.025],angle);
-      }
-      const nx=(b.z-a.z)/l,nz=-(b.x-a.x)/l;
-      for(const side of [-1,1]){
-        const p=new THREE.Vector3(a.x+nx*side*wide*.49,h0+.94,a.z+nz*side*wide*.49),q=new THREE.Vector3(b.x+nx*side*wide*.49,h1+.94,b.z+nz*side*wide*.49);
-        beam('steel',p,q,.075,.075);
-        for(let j=0;j<=Math.ceil(l/1.2);j++){
-          const at=p.clone().lerp(q,j/Math.ceil(l/1.2));beam('steel',at.clone().add(new THREE.Vector3(0,-.94,0)),at,.055,.055);
-        }
-      }
-      travelled+=l;
-    }
-  }
-  return final(r.profile.id);
+  const group=new THREE.Group();group.name='University Way footbridge · photo-referenced';parent.add(group);
+  addFootbridge(group,r.route,surfaces,r.profile.id);return group;
 }
 export function addEntrance(parent,resolved,surfaces){
   return resolved.profile.id==='main-gate'?gate(parent,resolved,surfaces):bridge(parent,resolved,surfaces);
