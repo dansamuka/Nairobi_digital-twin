@@ -26,7 +26,7 @@ export function roofFrame(points){
   const u0=Math.min(...local.map(p=>p.u)),u1=Math.max(...local.map(p=>p.u)),v0=Math.min(...local.map(p=>p.v)),v1=Math.max(...local.map(p=>p.v));
   return {local,u0,u1,v0,v1,ux,uz,vx,vz,angle:-Math.atan2(uz,ux),world:(u,v)=>({x:u*ux+v*vx,z:u*uz+v*vz})};
 }
-function clip(poly,axis,limit,keepAbove){
+export function clip(poly,axis,limit,keepAbove){
   const result=[];
   for(let i=0;i<poly.length;i++){
     const a=poly[i],b=poly[(i+1)%poly.length];

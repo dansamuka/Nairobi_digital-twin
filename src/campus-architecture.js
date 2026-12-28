@@ -3,7 +3,7 @@
 // Plans come from the mapped outlines. Storey heights, bay widths and setbacks
 // are read by proportion from photographs and are not surveyed.
 import * as THREE from 'three';
-import {roofFrame,foldedRoofGeometry} from './campus-roofs.js';
+import {roofFrame,foldedRoofGeometry,clip} from './campus-roofs.js';
 import {enhance,seededRandom} from './realism.js';
 import {buildMechanical,buildAmerican,buildCivil,buildFaculty,buildLabs,buildPolice,buildFrontages,shed} from './campus-precinct.js';
 
@@ -47,7 +47,8 @@ const palette={
 const paints={mullion:0x5d5142,red:0x9a2230,blue:0x58b4d6,steel:0xb9bdbd,dark:0x2b2f31,letters:0x3b3f42,hedge:0x4a6530,blueTrim:0x3f9fc9,brownRed:0x6e3a30,maroon:0x7a2c28,navy:0x232f4b,policeRed:0xc4242b,policeYellow:0xf0bd1a,creamLine:0xb9ad8a,skyPanel:0x9cc6da,brass:0xb08a3e};
 
 class Model{
-  constructor(points,height,surfaces,seed){
+  constructor(points,height,surfaces,seed,neighbours=[]){
+    this.neighbours=neighbours;
     this.group=new THREE.Group();this.points=points;this.h=height;this.surfaces=surfaces;this.random=seededRandom(seed);
     this.materials=new Map();this.surface=new Map();this.instances=new Map();this.frame=roofFrame(points);
     let s=0;points.forEach((a,i)=>{const b=points[(i+1)%points.length];s+=a.x*b.z-b.x*a.z;});this.sign=s>=0?1:-1;
@@ -104,6 +105,11 @@ class Model{
         outline.forEach((q,i)=>{const r=outline[(i+1)%outline.length],l=Math.hypot(r[0]-q[0],r[1]-q[1]),d=o1-o0;model.quad(key,v(q,o0),v(r,o0),v(r,o1),v(q,o1),[[0,0],[l,0],[l,d],[0,d]]);});
       }};
   }
+  /** True where a neighbour stands within half a metre: party walls carry no projections. */
+  abuts(e){return this.neighbours.some(ring=>[.15,.5,.85].some(t=>insideRing(e.at(e.len*t,.5),ring)));}
+  /** Extent of a band along edge i: past the corners, or just short of them where the next side is a party wall. */
+  reach(edges,i,past){const n=edges.length,end=k=>this.abuts(edges[(i+k+n)%n])?-.12:past,a=end(-1),b=end(1);return {t:edges[i].len/2+(b-a)/2,w:edges[i].len+a+b};}
+  clearance(e,t){const q=e.at(t);return this.neighbours.reduce((d,ring)=>ring.reduce((d,a,i)=>{const b=ring[(i+1)%ring.length],x=b.x-a.x,z=b.z-a.z,k=Math.min(1,Math.max(0,((q.x-a.x)*x+(q.z-a.z)*z)/(x*x+z*z||1)));return Math.min(d,Math.hypot(q.x-a.x-x*k,q.z-a.z-z*k));},d),1e9);}
   edges(points=this.points){return points.map((a,i)=>this.edge(a,points[(i+1)%points.length]));}
   /** Gabled roof over a rectangle of four corners; ridge joins the midpoints of the short sides. */
   gable(key,corners,y,rise,end='white'){
@@ -162,21 +168,31 @@ function ribbons(m,e,{y0,y1,floors,spandrel=.42,bay=1.6,key='white',trim=null,mu
 }
 
 function buildAdmin(m){
+  const sides=m.edges(); // Mapped walls, before the frame winding is applied.
   m.sign=1; // Frame rectangles run u then v, whatever the source winding.
-  const {frame:f,h}=m,{u0,u1,v0,v1,world}=f,U=u1-u0,V=v1-v0,bays=8,B=U/bays,rise=1.75;
-  const c=(u,v)=>world(u0+u,v0+v),inset=1.5;
-  m.prism('inside',[c(.5,inset),c(U-.5,inset),c(U-.5,V-inset),c(.5,V-inset)],0,h-.3);
-  const profile=u=>h+rise*(1-Math.abs(((u/B)%1+1)%1*2-1));
-  // Zig-zag concrete roof with a white fascia and green soffit, oversailing both fronts.
-  const over=1.7,thick=.26;
-  for(let k=0;k<bays*2;k++){
-    const a=k*B/2,b=(k+1)*B/2,ya=profile(a)+BASE,yb=profile(b)+BASE,s=Math.hypot(b-a,yb-ya);
-    const q=(u,v,y)=>{const p=c(u,v);return [p.x,y,p.z];},lo=-over,hi=V+over;
-    m.quad('roofZinc',q(a,lo,ya),q(b,lo,yb),q(b,hi,yb),q(a,hi,ya),[[lo,k*s],[lo,(k+1)*s],[hi,(k+1)*s],[hi,k*s]]);
-    m.quad('soffit',q(a,lo,ya-thick),q(b,lo,yb-thick),q(b,hi,yb-thick),q(a,hi,ya-thick),[[0,0],[s,0],[s,hi],[0,hi]]);
-    for(const v of [lo,hi])m.quad('white',q(a,v,ya-thick-.06),q(b,v,yb-thick-.06),q(b,v,yb+.05),q(a,v,ya+.05),[[0,0],[s,0],[s,.4],[0,.4]]);
+  const {frame:f,h}=m,{u0,v0,v1,world}=f,V=v1-v0,bays=8,rise=1.75,over=1.7,thick=.26;
+  // The mapped plan is not a rectangle: the Towers stand in a recess at the west end.
+  const plan=f.local.map(p=>({u:p.u-u0,v:p.v-v0})),onFront=p=>p.v<.3,onRear=p=>p.v>V-.3;
+  const west=Math.max(...plan.filter(p=>onFront(p)||onRear(p)).map(p=>p.u)),s0=.15,U=west-.3,B=U/bays;
+  const c=(u,v)=>world(u0+s0+u,v0+v),q=(p,y)=>{const w=world(u0+p.u,v0+p.v);return [w.x,y+BASE,w.z];};
+  for(const v of [1.5,V-1.5]){const l=c(.3,v),k=c(U-.3,v);m.quad('inside',[l.x,BASE,l.z],[k.x,BASE,k.z],[k.x,h-.3+BASE,k.z],[l.x,h-.3+BASE,l.z],[[0,0],[U,0],[U,h],[0,h]]);}
+  const profile=u=>{const t=Math.min(bays,Math.max(0,u/B));return h+rise*(1-Math.abs(t%1*2-1));},top=p=>profile(p.u-s0);
+  const folds=Array.from({length:bays*2+1},(_,k)=>s0+k*B/2),split=(a,b)=>{const d=b.u-a.u,t=[0,1];if(Math.abs(d)>1e-6)for(const k of folds){const x=(k-a.u)/d;if(x>1e-5&&x<1-1e-5)t.push(x);}
+    return t.sort((x,y)=>x-y).map(t=>({u:a.u+d*t,v:a.v+(b.v-a.v)*t}));};
+  // Zig-zag concrete roof with a white fascia and green soffit. It oversails both
+  // fronts, but draws in over the two western rear bays beside the Towers podium.
+  const clearRear=2,step=s0+U-clearRear*B,near=.45,roof=[];
+  plan.forEach((p,i)=>{
+    roof.push(onFront(p)?{u:p.u,v:-over}:onRear(p)?{u:p.u,v:V+(p.u>step?near:over)}:p);
+    const n=plan[(i+1)%plan.length];if(onRear(p)&&onRear(n)&&(p.u>step)!==(n.u>step)){const out=p.u>step?[near,over]:[over,near];for(const o of out)roof.push({u:step,v:V+o});}
+  });
+  for(const ids of THREE.ShapeUtils.triangulateShape(roof.map(p=>new THREE.Vector2(p.u,p.v)),[]))for(let k=0;k<=folds.length;k++){
+    let piece=ids.map(i=>roof[i]);if(k)piece=clip(piece,'u',folds[k-1],true);if(k<folds.length&&piece.length)piece=clip(piece,'u',folds[k],false);
+    for(let j=1;j+1<piece.length;j++){const t=[piece[0],piece[j],piece[j+1]],uv=t.map(p=>[p.v,p.u]);m.tri('roofZinc',...t.map(p=>q(p,top(p))),uv);m.tri('soffit',...t.map(p=>q(p,top(p)-thick)),uv);}
   }
-  for(const front of [m.edge(c(0,0),c(U,0)),m.edge(c(U,V),c(0,V))]){
+  roof.forEach((a,i)=>{const line=split(a,roof[(i+1)%roof.length]);for(let j=1;j<line.length;j++){const [k,l]=[line[j-1],line[j]],w=Math.hypot(l.u-k.u,l.v-k.v);
+    m.quad('white',q(k,top(k)-thick-.06),q(l,top(l)-thick-.06),q(l,top(l)+.05),q(k,top(k)+.05),[[0,0],[w,0],[w,.4],[0,.4]]);}});
+  for(const [front,first] of [[m.edge(c(0,0),c(U,0)),0],[m.edge(c(U,V),c(0,V)),clearRear]]){ // first: bays kept free of canopies
     const yc=3.75,yk=5.15,band=.85,yt=4.35,out=.35;
     for(let j=0;j<=bays;j++){
       // Tapered pier flaring into the zig-zag transfer band.
@@ -204,28 +220,33 @@ function buildAdmin(m){
       for(let i=0;i<4;i++)front.pane(x+B*(i+.5)/4,1.75,B/4*.9,3.1,-1.3,[.028,.036,.04]);
     }
     // Cantilevered sunshades across every other pier, then the long canopy.
-    for(let j=1;j<bays;j+=2){front.put('white',j*B,8.45,B*1.24,.17,1.75,1.05);front.put('soffit',j*B,8.33,B*1.2,.10,1.68,1.02);}
-    front.put('white',U/2,2.72,U+3,.20,3.1,1.75);front.put('soffit',U/2,2.59,U+2.8,.08,3,1.72);
-    for(let j=0;j<=bays;j++)front.put('pebble',Math.min(U-.3,Math.max(.3,(j+.0)*B)),1.32,.34,2.6,.34,2.75);
+    for(let j=1;j<bays;j+=2)if(j>first||!first){front.put('white',j*B,8.45,B*1.24,.17,1.75,1.05);front.put('soffit',j*B,8.33,B*1.2,.10,1.68,1.02);}
+    const from=first?first*B:-1.5,run=U+1.5-from;
+    front.put('white',from+run/2,2.72,run,.20,3.1,1.75);front.put('soffit',from+run/2,2.59,run-.2,.08,3,1.72);
+    for(let j=first;j<=bays;j++)front.put('pebble',Math.min(U-.3,Math.max(.3,(j+.0)*B)),1.32,.34,2.6,.34,2.75);
   }
-  for(const end of [m.edge(c(U,0),c(U,V)),m.edge(c(0,V),c(0,0))]){
-    end.put('brown',V/2,h/2,V-.4,h,.5,-.25);
-    for(let t=1;t<V-1;t+=1.05)end.put('timber',t,h/2+1.3,.10,h-2.8,.16,.06);
-    for(const t of [.3,V-.3])end.put('pebble',t,h/2,.9,h,.6,-.02);
-  }
+  // Side walls follow every mapped corner and rise to the folded roof.
+  plan.forEach((a,i)=>{
+    const b=plan[(i+1)%plan.length],e=sides[i];if(onFront(a)&&onFront(b)||onRear(a)&&onRear(b))return;
+    const line=split(a,b);let t=0;for(let j=1;j<line.length;j++){const [k,l]=[line[j-1],line[j]],w=Math.hypot(l.u-k.u,l.v-k.v);m.quad('brown',q(k,0),q(l,0),q(l,top(l)-.1),q(k,top(k)-.1),[[t,0],[t+w,0],[t+w,h],[t,h]]);t+=w;}
+    if(e.len>2&&!m.abuts(e))for(let t=.6;t<e.len-.3;t+=1.05)e.put('timber',t,h/2+1.3,.10,h-2.8,.16,.06);
+  });
+  for(const [u,v] of [[0,.45],[0,V-.45],[U,.45],[U,V-.45]]){const p=c(u,v);m.box('pebble',[p.x,h/2,p.z],[.6,h-.3,.9],f.angle);}
   const court=nearest([m.edge(c(0,0),c(U,0)),m.edge(c(U,V),c(0,V))],15,12);
   m.sign3d('MAHATMA GANDHI GRADUATE LIBRARY',court,U*.46,3.0,13,.42,3.34,'#23282a');
 }
 
 function buildEducation(m){
-  m.sign=1;
+  const north={sign:m.sign,edges:m.edges()};m.sign=1;
   const {frame:f,h}=m,{u0,u1,v0,v1,world}=f,U=u1-u0,V=v1-v0,c=(u,v)=>world(u0+u,v0+v),ground=4.1,fh=(h-1.2-ground)/3;
-  const plan=[c(0,0),c(U,0),c(U,V),c(0,V)];
+  // The stepped north end is mapped; the Towers stand half a metre beyond it.
+  const plan=m.points,local=f.local.map(p=>({u:p.u-u0,v:p.v-v0})),starts=v=>Math.min(...local.filter(p=>Math.abs(p.v-v)<.3).map(p=>p.u)),nc=starts(0),nw=starts(V);
   m.prism('white',plan,ground-.35,h,{top:'roofBlue',bottom:'white'});
-  m.prism('white',[c(2,3.4),c(U-.6,3.4),c(U-.6,V-1.2),c(2,V-1.2)],0,ground);
-  m.gable('roofBlue',[c(.4,.4),c(U-.4,.4),c(U-.4,V-.4),c(.4,V-.4)],h+.02,.55);m.parapet(plan,h,.72,.24,'white');
+  m.prism('white',[c(nc+.3,3.4),c(U-.6,3.4),c(U-.6,V-1.2),c(nc+.3,V-1.2)],0,ground);
+  m.gable('roofBlue',plan,h+.02,.55);m.sign=north.sign;m.parapet(plan,h,.72,.24,'white');m.sign=1;
   const lift=c(U*.80,V*.42);m.box('white',[lift.x,h+1.5,lift.z],[4.6,2.7,3.6],f.angle);
-  for(const [e,court] of [[m.edge(c(0,0),c(U,0)),true],[m.edge(c(U,V),c(0,V)),false]]){
+  for(const [e,court] of [[m.edge(c(nc,0),c(U,0)),true],[m.edge(c(U,V),c(nw,V)),false]]){
+    const U=e.len;
     // Along the court front, t runs from the north end to the south end.
     const T=t=>court?t:U-t,screen=U*.735,plain=U*.655;
     const n=Math.round(plain/2.72),bw=plain/n;
@@ -251,10 +272,13 @@ function buildEducation(m){
     if(court)m.sign3d('EDUCATION BUILDING',e,U*.42,ground+.36,7,.46,.41,'#1d57a0');
   }
   // South gable: three tiers of close vertical fins and a blue band below.
-  for(const e of [m.edge(c(U,0),c(U,V)),m.edge(c(0,V),c(0,0))]){
+  for(const e of [m.edge(c(U,0),c(U,V))]){
     for(let fl=0;fl<3;fl++){const y=ground+fl*fh,n=Math.round(V/.82);e.put('dark',V/2,y+fh*.60,V-1.2,fh*.52,.08,.02);for(let j=0;j<=n;j++)e.put('white',.5+(V-1)*j/n,y+fh*.60,.24,fh*.6,.5,.2);}
     e.put('blue',V/2,ground-.05,V+.05,.32,.12,.05);
   }
+  // Shallow fins on the longer walls of the stepped north end.
+  for(const e of north.edges){const u=(e.a.x+e.b.x)/2*f.ux+(e.a.z+e.b.z)/2*f.uz-u0;if(u>U/3||e.len<4)continue;
+    for(let fl=0;fl<3;fl++){const y=ground+fl*fh,n=Math.round(e.len/.82);e.put('dark',e.len/2,y+fh*.60,e.len-1,fh*.52,.08,.0);for(let j=0;j<=n;j++)e.put('white',.4+(e.len-.8)*j/n,y+fh*.60,.24,fh*.6,.2,.06);}}
 }
 
 function buildLibrary(m){
@@ -337,7 +361,7 @@ function buildGandhi(m){
   const court=edges[16],t=court.len*.42;
   court.put('terracotta',t,h/2+1.9,8.2,h+1.4,1.1,.62);
   {const o=1.2,a=court.at(t-4.1,o),b=court.at(t+4.1,o);m.quad('terracotta',[a.x,3.3,a.z],[b.x,3.3,b.z],[b.x,h+2.8,b.z],[a.x,h+2.8,a.z],[[0,0],[8.2,0],[8.2,h],[0,h]]);}
-  court.put('white',t,3.05,10.4,.28,3.8,1.9);for(const s of [-4.4,4.4])court.put('brown',t+s,1.45,.6,2.9,.6,3.1);
+  court.put('white',t,3.05,10.4,.28,3.0,1.5);for(const s of [-4.4,4.4])court.put('brown',t+s,1.45,.6,2.9,.6,2.6);
   // One low ridge along each wing.
   const roof=(u0,u1,v0,v1)=>m.gable('roofCream',[c(u0,v0),c(u1,v0),c(u1,v1),c(u0,v1)],h-.02,.95);
   roof(-.4,75.4,19.2,30.9);roof(64,101.9,53.4,65);
@@ -370,7 +394,8 @@ function buildTowers(m){
   // Shaft: mapped tower part without the low curved podium front.
   const shaft=[...p.slice(0,16),p[20],p[21]],low=[p[15],p[16],p[17],p[18],p[19],P(-14.7,-44),P(14.9,-44)];
   const west=[p[0],p[1],p[20],p[21]],east=[p[9],p[10],p[11],p[12],p[13],p[14],p[15],P(9.4,-41.1),P(12.6,-57)];
-  m.prism('panel',shaft,0,h,{top:'roofGrey'});
+  // Below the podium roof the shaft keeps to the mapped corners beside Education and Administration.
+  m.prism('panel',[...p.slice(0,17),p[19],p[20],p[21]],0,podium,{top:null});m.prism('panel',shaft,podium,h,{top:'roofGrey'});
   const centre=m.edge(p[15],p[20]);const c0=centre.at(5.6),c1=centre.at(centre.len-.4);
   const front=m.edge(c0,c1),back=m.edge(p[4],p[7]);
   front.put('brown',front.len/2,podium+2.2,front.len,4.4,.6,-.25);for(let k=0;k<3;k++)for(let j=0;j<4;j++)front.pane(front.len*(.155+k*.295+(j-.5)*.055),podium+2.1,front.len*.052,3.7,.1,[.05,.18,.30]);
@@ -384,15 +409,19 @@ function buildTowers(m){
   // Slim side slabs: small square windows in regular columns.
   for(const slab of [west,east])for(const e of m.edges(slab)){
     const mid=e.at(e.len/2,.6);if(e.len<3.4||insideRing(mid,shaft))continue;
-    const cols=e.len>12?3:e.len>5.5?2:1;
-    for(let j=0;j<cols;j++)for(let y=podium-14;y<h-4;y+=2.95){const t=cols===1?e.len/2:1.3+(e.len-2.6)*j/(cols-1);e.put('dark',t,y,1.05,1.15,.10,.02);e.pane(t,y,.88,.98,.05,[.06,.17,.27]);}
+    const cols=e.len>12?3:e.len>5.5?2:1,floor=m.abuts(e)?podium+1.6:podium-14; // No windows into the podium.
+    for(let j=0;j<cols;j++)for(let y=floor;y<h-4;y+=2.95){const t=cols===1?e.len/2:1.3+(e.len-2.6)*j/(cols-1);e.put('dark',t,y,1.05,1.15,.10,.02);e.pane(t,y,.88,.98,.05,[.06,.17,.27]);}
   }
   m.prism('panel',east,h-.2,h+3.8,{top:'roofGrey'});m.parapet(shaft,h,.9,.3,'panel');
   // Curved three-tier front with coping bands and an orange terrace.
   m.prism('panel',low,4.4,podium,{top:'terrace',bottom:'panel'});m.parapet(low.slice(0,5).concat(low.slice(5)),podium,.9,.35,'panel');
   for(let i=0;i<4;i++){
     const e=m.edge(low[i],low[i+1]);if(e.len<1)continue;
-    for(const y of [4.7,11.2,podium-.4])e.put('panel',e.len/2,y,e.len+.8,.75,1.1,.32);
+    // Coping bands turn nearly flush where Administration and Education stand close by.
+    const cells=Math.ceil((e.len+.8)/.5),cw=(e.len+.8)/cells,tight=Array.from({length:cells},(_,k)=>m.clearance(e,-.4+cw*(k+.5))<1.5);
+    for(let k=0;k<cells;k++)if(!tight[k]&&tight.slice(Math.max(0,k-5),k).some(Boolean)&&tight.slice(k+1,k+6).some(Boolean))tight[k]=true; // No short stubs.
+    for(let k=0,k0=0;k<cells;k++){if(k+1<cells&&tight[k+1]===tight[k])continue;const w=(k+1-k0)*cw,t=-.4+(k0+k+1)*cw/2,near=tight[k];k0=k+1;
+      const lo=near?Math.max(0,t-w/2):t-w/2,hi=near?Math.min(e.len,t+w/2):t+w/2;for(const y of [4.7,11.2,podium-.4])e.put('panel',(lo+hi)/2,y,hi-lo,.75,near?.3:1.1,near?-.09:.32);}
     const n=e.len>10?3:1;
     for(let j=0;j<n;j++)for(const y of [8.1,15.2]){const t=e.len*(j+.5)/n,w=Math.min(3,e.len/n*.55);e.put('brown',t,y,w,4.6,.08,.05);e.pane(t,y-1.35,w*.8,1.5,.12);}
     for(let t=.6;t<e.len;t+=3.4){const q=e.at(t,-.7);m.column('panel',q.x,q.z,0,4.4,.42);}
@@ -406,19 +435,22 @@ function buildTowers(m){
 function insideRing(q,ring){let yes=false;for(let i=0,j=ring.length-1;i<ring.length;j=i++){const a=ring[i],b=ring[j];if((a.z>q.z)!==(b.z>q.z)&&q.x<(b.x-a.x)*(q.z-a.z)/(b.z-a.z)+a.x)yes=!yes;}return yes;}
 
 function buildPodium(m){
-  const h=m.h;m.prism('panel',m.points,0,h,{top:'roofGrey'});m.parapet(m.points,h,.9,.32,'panel');
-  for(const e of m.edges()){
+  const h=m.h;m.prism('panel',m.points,0,h,{top:'roofGrey'});
+  const all=m.edges();
+  for(const [i,e] of all.entries()){
+    if(m.abuts(e))continue; // The Towers rise straight from this side.
+    const cap=m.reach(all,i,.1),band=m.reach(all,i,.15);if(e.len>.2)e.put('panel',cap.t,h+.45,cap.w,.9,.32,-.096);
     if(e.len<3)continue;const n=Math.max(1,Math.round(e.len/5.2)),fl=Math.max(2,Math.round(h/4));
     for(let f=0;f<fl;f++){
       const y=(h-1)*(f+.55)/fl;
       for(let j=0;j<n;j++){const t=e.len*(j+.5)/n,w=e.len/n*.52;e.put('brown',t,y,w,1.9,.08,.02);for(const s of [-.5,.5])e.pane(t+s*w/2,y,w/2*.9,1.65,.07);}
-      e.put('panel',e.len/2,(h-1)*(f+1)/fl,e.len+.3,.42,.5,.16);
+      e.put('panel',band.t,(h-1)*(f+1)/fl,band.w,.42,.5,.16);
     }
   }
 }
 function buildLink(m){
   m.prism('inside',m.points,0,m.h,{top:'roofGrey'});
-  for(const e of m.edges())if(e.len>1){ribbons(m,e,{y0:3.6,y1:m.h,floors:3,spandrel:.46,bay:1.2,key:'ribbed',depth:.45});e.put('white',e.len/2,m.h+.05,e.len+1,.3,1.3,.3);for(let t=.5;t<e.len;t+=4.4)e.put('pebble',t,1.75,.6,3.5,.6,.1);}
+  for(const e of m.edges())if(e.len>1){ribbons(m,e,{y0:3.6,y1:m.h,floors:3,spandrel:.46,bay:1.2,key:'ribbed',depth:.45});e.put('white',e.len/2,m.h+.05,e.len+.6,.3,.9,.2);for(let t=.5;t<e.len;t+=4.4)e.put('pebble',t,1.75,.6,3.5,.6,.1);}
 }
 function buildStone(m){
   m.prism('rubble',m.points,0,m.h,{top:'roofGrey'});m.parapet(m.points,m.h,.5,.4,'rubble');
@@ -446,9 +478,9 @@ function build844(m){
 
 const builders={towers:buildTowers,admin:buildAdmin,gandhi:buildGandhi,education:buildEducation,library:buildLibrary,taifa:buildTaifa,podium:buildPodium,link:buildLink,stone:buildStone,eight44:build844,
   mechanical:buildMechanical,american:buildAmerican,civil:buildCivil,faculty:buildFaculty,labs:buildLabs,police:buildPolice,redshed:shed('roofRed'),blueshed:shed('roofBlueStrong'),greyshed:shed('roofGrey')};
-export function addArchitecture(parent,points,{id,model:type=id,height},surfaces){
+export function addArchitecture(parent,points,{id,model:type=id,height,neighbours=[]},surfaces){
   const build=builders[type];if(!build)return null;
-  const model=new Model(points,height,surfaces,1000+Object.keys(builders).indexOf(type)*37);build(model);
+  const model=new Model(points,height,surfaces,1000+Object.keys(builders).indexOf(type)*37,neighbours);build(model);
   const group=model.finish(id);parent.add(group);return group;
 }
 /** Walls, gates and hedges that have no mapped building outline. */
