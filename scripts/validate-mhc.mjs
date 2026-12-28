@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { osmSnapshot, siteLayout, polygons, lines, rects, rectCorners, project, fitRect, toWorld, toLocal, landmarks, presets, replacedWays, isRing, wayPoints, MALL_WAY } from '../src/mhc-data.js';
+import { osmSnapshot, siteLayout, polygons, lines, rects, rectCorners, project, fitRect, toWorld, toLocal, landmarks, presets, replacedWays, hallLayout, isRing, wayPoints, MALL_WAY } from '../src/mhc-data.js';
 import { buildCompound, createMhcMaterials, pitchedRoof, addPalms, palmMaterial } from '../src/mhc-buildings.js';
 import { insidePolygon } from '../src/campus-life.js';
 import { polygonAreaXZ, centroidXZ } from '../src/geo.js';
@@ -26,6 +26,11 @@ for (const lm of landmarks) assert(lm.rect ? rects[lm.rect] : lm.poly ? polygons
 for (const s of presets) assert((!s.on || rects[s.on]) && (!s.at || polygons[s.at]) && s.eye.every(Number.isFinite));
 const roof = pitchedRoof(20, 10, 3, .4, { over: 0 }); assert(Math.abs(roof.top - 5) < 1e-6); const n = roof.geometry.attributes.normal; for (let i = 0; i < n.count; i++) assert(n.getY(i) > .5, 'roof faces point up');
 const group = new THREE.Group(); buildCompound(group, createMhcMaterials(), lines.wallNorth); addPalms(group, [{ x: 0, z: 0 }], palmMaterial());
+// Chairs face the stage and none stand on it; the stage is at the photographed east end.
+const chairs = group.getObjectByName('auditorium chairs'), m4 = new THREE.Matrix4(), facing = new THREE.Vector3(); assert(hallLayout.stage === 1 && chairs.count > 500);
+const east = toWorld(a, a.L / 2, 0), west = toWorld(a, -a.L / 2, 0); assert(east.x > west.x, 'local +X is east');
+for (let i = 0; i < chairs.count; i++) { chairs.getMatrixAt(i, m4); facing.set(-1, 0, 0).transformDirection(m4); const at = { x: m4.elements[12], z: m4.elements[14] }; assert(facing.x * (east.x - at.x) + facing.z * (east.z - at.z) > 0, 'chair faces the stage'); const q = toLocal(a, at); assert(q.x < a.L / 2 - 8.6 && q.x > -a.L / 2 + hallLayout.partition + 1); }
+assert(group.getObjectByName('mhc step'), 'entrance steps are modelled');
 let triangles = 0; group.traverse(o => { if (!o.isMesh) return; const g = o.geometry, v = g.attributes.position; for (let i = 0; i < v.array.length; i++) assert(Number.isFinite(v.array[i]), o.name); triangles += (g.index ? g.index.count : v.count) / 3 * (o.isInstancedMesh ? o.count : 1); });
 assert(triangles > 20000 && triangles < 400000, 'triangle budget ' + triangles);
 console.log(`OK: Mamlaka Hill Ruaka, ${Object.keys(rects).length} structures (worst corner fit ${worst.toFixed(1)} m), ${ways.filter(e => e.tags.building).length} mapped buildings, ${Math.round(triangles / 1000)}k compound triangles`);

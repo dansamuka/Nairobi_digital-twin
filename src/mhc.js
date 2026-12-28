@@ -9,7 +9,7 @@ import { createProgressiveRenderer } from './campus-render.js';
 import { addCampusLife, addTurf, insidePolygon, distanceToRoute } from './campus-life.js';
 import { polygonAreaXZ, centroidXZ } from './geo.js';
 import { buildCompound, createMhcMaterials, addPalms, palmMaterial } from './mhc-buildings.js';
-import { osmSnapshot, siteLayout, polygons, lines, points, rects, rectCorners, toWorld, landmarks, presets, replacedWays, MALL_WAY, contextHeight, roadSpec, wayPoints, isRing } from './mhc-data.js';
+import { osmSnapshot, siteLayout, polygons, lines, points, rects, rectCorners, toWorld, toLocal, landmarks, presets, replacedWays, MALL_WAY, contextHeight, roadSpec, wayPoints, isRing } from './mhc-data.js';
 
 /** Evenly spaced positions along a line, with repeatable jitter. */
 function along(route, step, jitter, random) {
@@ -115,7 +115,9 @@ export function createMhc(host) {
   // ----------------------------------------------------------- planting
   const allRoutes = [...lanes, ...service], clear = p => !obstacles.some(o => insidePolygon(p, o)) && !allRoutes.some(r => distanceToRoute(p, r.route) < r.width / 2 + 2.5);
   const hedgeTrees = [...along(lines.hedgeSouth, 3.1, 1.4, random).map(p => ({ ...p, s: .72 + random() * .2 })), ...along(lines.hedgeWest, 3.2, 1.6, random).map(p => ({ ...p, s: .70 + random() * .25 })), ...along(lines.hedgeEast, 2.6, .8, random).map(p => ({ ...p, s: .55 + random() * .12 })), ...along(lines.hedgePortico, 2.8, .8, random).map(p => ({ ...p, s: .45 })), ...along(lines.hedgeLot, 3.2, 1.2, random).map(p => ({ ...p, s: .7 }))].filter(p => !insidePolygon(p, rectCorners(rects.auditorium, 3.2)) && !insidePolygon(p, rectCorners(rects.driveway, 1.5)));
-  buildTrees(foliage, hedgeTrees, { seed: 41, cards: 190 });
+  // Crowns are 3-4 m wide, so trees beside the hall's west end stand clear of the wall.
+  { const a = rects.auditorium; for (const t of hedgeTrees) { const l = toLocal(a, t), edge = -a.L / 2 - 6.4; if (l.x < 0 && l.x > edge && Math.abs(l.z) < a.D / 2 + 3) Object.assign(t, toWorld(a, edge, l.z)); } }
+  buildTrees(foliage, hedgeTrees, { seed: 41, cards: 320 });
   const one = (k, s) => points[k].map(p => ({ ...p, s }));
   buildTrees(foliage, [...one('treeNorth', 1.75), ...one('treeSouth', 1.85), ...one('treeLot', 1.25), ...one('westTrees', .95)], { seed: 9, cards: 620 });
   buildTrees(foliage, [...one('lotTrees', .42), ...one('fieldTrees', .85), ...along(lines.hedgeVerge, 6.5, 2.5, random).map(p => ({ ...p, s: .5 + random() * .22 })), ...along(lines.fieldRow, 7, 3, random).map(p => ({ ...p, s: .42 + random() * .25 })), ...along(lines.fieldEdge, 11, 4, random).map(p => ({ ...p, s: .4 + random() * .2 }))], { seed: 23, cards: 110 });
@@ -145,7 +147,7 @@ export function createMhc(host) {
   }
   const bypassMid = wayPoints(mapped.find(e => e.id === 231503034)).filter(near); label('Northern Bypass', bypassMid.at(-4)?.x ?? 0, 2, bypassMid.at(-4)?.z ?? 60);
   function label(name, x, y, z, click, id = '') { const el = document.createElement(click ? 'button' : 'span'); el.className = 'campus-label' + (click ? '' : ' road-label'); el.textContent = name; if (click) el.onclick = click; labelPane.append(el); labels.push({ el, x, y, z, id }); }
-  $('.campus-confidence').textContent = `${buildingCount} surrounding building outlines and ${roadCount} roads and paths come from OpenStreetMap. The compound (${Object.keys(siteLayout.rects).length} structures, pool, canopy, lawns and hedges) was digitised by eye from an overhead view, to about 1–2 m. Heights are estimated and the ground is flat. Façade, courtyard and stage finishes follow church photos; other finishes, the seating plan, vehicles and people are illustrative.`;
+  $('.campus-confidence').textContent = `${buildingCount} surrounding building outlines and ${roadCount} roads and paths come from OpenStreetMap. The compound (${Object.keys(siteLayout.rects).length} structures, pool, canopy, lawns and hedges) was digitised by eye from an overhead view, to about 1–2 m. Heights are estimated and the ground is flat. Façade, courtyard and stage finishes follow church photos; other finishes, the number of chairs, vehicles and people are illustrative.`;
 
   // ------------------------------------------------------- interaction
   function placeLabels() {

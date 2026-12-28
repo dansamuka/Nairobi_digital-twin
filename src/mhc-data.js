@@ -24,6 +24,13 @@ export const rectCorners=(r,grow=0)=>[[-1,-1],[1,-1],[1,1],[-1,1]].map(([a,b])=>
 export const wayPoints=e=>e.geometry.map(project);
 export const isRing=e=>e.type==='way'&&e.geometry.length>=4&&e.geometry[0].every((v,i)=>v===e.geometry.at(-1)[i])&&polygonAreaXZ(wayPoints(e))>2;
 
+// Interior arrangement, read from church photographs. `stage` is the direction of
+// the stage along the hall's long axis: +1 is east, -1 is west. Evidence: people
+// photographed against the front (south) wall face east, chairs seen through the
+// front door face east, and the west end is a glazed partition to a side room.
+// Partition depth, floor height and step sizes are estimates, in metres.
+export const hallLayout={stage:1,partition:4.6,floor:.57,steps:{risers:3,tread:.36,landing:1.35}};
+
 // Older OSM outlines inside the compound (and the kiosk row in the car park)
 // are replaced by the more detailed digitised layout.
 export const replacedWays=new Set([1293418517,1293418518,1293418519,1293418520,1293418521,1293418522,1293418523,1293418524,1293418525,1293418526,1293418527,1293418502,1293418503,1293418516]);
@@ -43,8 +50,8 @@ export function roadSpec(e){
 }
 const church='https://mamlakahillchapelruaka.org/',facade=church+'wp-content/uploads/2026/10/youth-1.jpg',court=church+'wp-content/uploads/2026/12/55617766689_29e0bf95e4_o-scaled.jpg';
 export const landmarks=[
-  {id:'auditorium',name:'Main auditorium',short:'Main auditorium',rect:'auditorium',h:9,use:'Sunday services at 9 am and 12 noon',position:'Digitised from overhead view',photo:'Front, side glazing and stage seen in church photos',notes:'White clear-span hall, about 50 by 28 m in plan. The stage, screens, trusses, curtains and glazed walls follow church photographs. The seating plan and which end the stage stands at are indicative.',refs:[['Façade photograph',facade],['Stage photograph',church+'wp-content/uploads/2026/10/LADIES.jpg']]},
-  {id:'entrance',name:'Front entrance',short:'Entrance',rect:'portico',h:6.4,use:'Main way into the auditorium',position:'Digitised from overhead view',photo:'Façade seen in church photo',notes:'Buff stone portico with a white sign band, recessed aluminium glazing and grass pavers. The sign is set in a neutral typeface, not the church’s logo.',refs:[['Façade photograph',facade]]},
+  {id:'auditorium',name:'Main auditorium',short:'Main auditorium',rect:'auditorium',h:9,use:'Sunday services at 9 am and 12 noon',position:'Digitised from overhead view',photo:'Front, side glazing and stage seen in church photos',notes:'White clear-span hall, about 50 by 28 m in plan. The stage, screens, trusses, curtains and glazed walls follow church photographs. The stage stands at the east end and the chairs face east, confirmed from photographs. The number of rows and exact spacing are indicative.',refs:[['Façade photograph',facade],['Stage photograph',church+'wp-content/uploads/2026/10/LADIES.jpg']]},
+  {id:'entrance',name:'Front entrance',short:'Entrance',rect:'portico',h:6.4,use:'Main way into the auditorium',position:'Digitised from overhead view',photo:'Façade seen in church photo',notes:'Buff stone portico with a white sign band, recessed aluminium glazing, steps up to the doors and grass pavers. The number and height of the steps are read from one photograph. The sign is set in a neutral typeface, not the church’s logo.',refs:[['Façade photograph',facade]]},
   {id:'canopy',name:'Tensile canopy',short:'Canopy',poly:'canopy',h:7,use:'Shaded space between the auditorium, pool and gardens',position:'Digitised from overhead view',photo:'Overhead view only',notes:'White two-peak membrane. The outline is digitised; peak heights and pole positions are estimated.',refs:[]},
   {id:'pool',name:'Pool terrace',short:'Pool',poly:'pool',h:.6,use:'Swimming pool and paved terrace',position:'Digitised from overhead view',photo:'Overhead view only',notes:'The figure-of-eight pool, small splash pool, terrace and three poolside roofs follow the overhead view. Furniture is indicative.',refs:[]},
   {id:'mainbuilding',name:'Tiled main building',short:'Main building',rect:'hall',h:10,use:'Halls, offices and classrooms (use not confirmed)',position:'Digitised from overhead view',photo:'Roof and eaves seen in church photos',notes:'Formerly Herisquare Lounge, converted into a church around 2016. A cluster of hipped clay-tile roofs; roof lines are simplified, and wall openings are indicative.',refs:[['Conversion news report','https://hivisasa.com/posts/church-buys-famous-nightclub-converts-it-into-a-chapel']]},
@@ -57,7 +64,7 @@ export const presets=[
   {name:'Front entrance',on:'portico',target:[.5,3.2,0],eye:[-7.5,2.1,18]},
   {name:'Garden courtyard',at:'gardenMain',target:[4,2,-10],eye:[-13,3.2,7]},
   {name:'Pool & canopy',at:'pool',target:[6,1.6,6],eye:[-19,8,-16]},
-  {name:'Inside the auditorium',on:'auditorium',target:[-18,2.9,0],eye:[17,3.6,6.5],inside:true},
+  {name:'Inside the auditorium',on:'auditorium',target:[18,3.1,0],eye:[-17,3.9,6.5],inside:true},
   {name:'From Northern Bypass',target:[-62,3,-6],eye:[-128,13,66]},
   {name:'Towards Two Rivers',target:[10,0,130],eye:[-75,88,-175]}
 ];

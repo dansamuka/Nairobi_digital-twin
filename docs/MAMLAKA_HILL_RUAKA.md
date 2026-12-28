@@ -11,7 +11,10 @@ Tab: **Mamlaka Hill Chapel, Ruaka** (direct link `#mamlaka-ruaka`). Code: `src/m
 | Auditorium, canopy, pool, tiled buildings, lawns, hedges, car park | Read by eye from an overhead view at about 0.31 m per pixel (`scripts/build-mhc-site.py` -> `data/mhc-site.json`) | About 1-2 m in plan |
 | Entrance façade, sign band, glazing, grass pavers | Church photograph | Good likeness; sizes estimated |
 | Tiled roofs, white fascias, timber cladding, hedges, palms | Church photograph of the courtyard | Good likeness; sizes estimated |
-| Stage, screens, truss, chairs, curtains | Church photographs of the interior | Good likeness; layout indicative |
+| Stage at the east end, chairs facing east | Three church photographs: seated men against the front piers, worshippers against the entrance windows, and the west end showing a glazed partition | High |
+| Stage, screens, truss, chairs, curtains | Church photographs of the interior | Good likeness; sizes and number of rows indicative |
+| Entrance steps | Façade photograph shows two step edges and the door sill | Three risers of 15 cm modelled; count and height to be confirmed on site |
+| West side room | Seen through the glazed partition | Depth estimated |
 | All heights and roof pitches | Estimated | Low |
 | Ground levels | Flat; no elevation data used | Not modelled |
 | Uses of individual buildings, car park ownership | Not confirmed | Low |
