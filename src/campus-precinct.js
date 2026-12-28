@@ -131,23 +131,24 @@ export function buildFaculty(m){
   const p=m.points,h=m.h,f=frame(p[0],p[1],p[2]),D=Math.hypot(p[2].x-p[1].x,p[2].z-p[1].z);
   const v=volume(m,f,0,f.U,0,D,0,h,'white');
   // Workshops and laboratories: a long brown ridge roof over high window bands.
-  m.gable('roofDark',[f.q(-.7,-.8),f.q(-.7,D+.8),f.q(f.U+.7,D+.8),f.q(f.U+.7,-.8)],h,3.1);
+  // The west end stands against the laboratories, so its roof stops at the wall.
+  const w0=m.abuts(v.left)?0:-.7;m.gable('roofDark',[f.q(w0,-.8),f.q(w0,D+.8),f.q(f.U+.7,D+.8),f.q(f.U+.7,-.8)],h,3.1);
   for(const e of [v.front,v.back]){
     const n=Math.round(e.len/4.6),w=e.len/n;
     for(let j=0;j<n;j++){for(let k=0;k<3;k++){e.pane(w*(j+.14+(k+.5)*.24),h-1.55,w*.22,1.7,.05);e.pane(w*(j+.14+(k+.5)*.24),2.0,w*.22,1.5,.05);}e.put('concrete',w*(j+.5),h-2.5,w*.8,.12,.3,.1);}
     for(let j=0;j<=n;j++)e.put('concrete',Math.min(e.len-.2,Math.max(.2,w*j)),h/2,.36,h,.4,.14);e.put('brickGrey',e.len/2,.4,e.len+.05,.8,.16,.04);
   }
-  for(const e of [v.left,v.right]){e.put('blueTrim',e.len/2,2.1,4.2,4.2,.12,.03);for(let k=1;k<5;k++)e.put('dark',e.len/2-2.1+k*.84,2.1,.04,4.2,.05,.08);}
+  for(const e of [v.left,v.right]){if(m.abuts(e))continue;e.put('blueTrim',e.len/2,2.1,4.2,4.2,.12,.03);for(let k=1;k<5;k++)e.put('dark',e.len/2-2.1+k*.84,2.1,.04,4.2,.05,.08);}
 }
 export function buildLabs(m){
   const h=m.h;m.prism('white',m.points,0,h,{top:'roofGrey'});
   if(m.points.length===4){const p=m.points,flip=Math.hypot(p[1].x-p[0].x,p[1].z-p[0].z)>Math.hypot(p[2].x-p[1].x,p[2].z-p[1].z);m.gable('roofCream',flip?[p[0],p[3],p[2],p[1]]:[p[1],p[0],p[3],p[2]].reverse(),h,1.1);}
-  for(const e of m.edges())if(e.len>2){e.put('blueTrim',e.len/2,h-.18,e.len+.4,.3,.5,.16);e.put('brickGrey',e.len/2,.35,e.len+.05,.7,.16,.04);windows(e,{n:Math.max(1,Math.round(e.len/3.1)),rows:h>5?[1.7,h-1.7]:[h*.52],w:1.7,h:1.25});}
+  const all=m.edges();for(const [i,e] of all.entries())if(e.len>2&&!m.abuts(e)){const eave=m.reach(all,i,.2);e.put('blueTrim',eave.t,h-.18,eave.w,.3,.5,.16);e.put('brickGrey',e.len/2,.35,e.len+.05,.7,.16,.04);windows(e,{n:Math.max(1,Math.round(e.len/3.1)),rows:h>5?[1.7,h-1.7]:[h*.52],w:1.7,h:1.25});}
 }
 export function shed(roof,doorKey='blueTrim'){return m=>{
   const p=m.points,h=m.h;m.prism('white',p,0,h);if(p.length===4){const flip=Math.hypot(p[1].x-p[0].x,p[1].z-p[0].z)>Math.hypot(p[2].x-p[1].x,p[2].z-p[1].z);m.gable(roof,flip?[p[0],p[3],p[2],p[1]]:[p[1],p[0],p[3],p[2]].reverse(),h,1.25);}
   else m.prism(roof,p,h,h+.18);
-  const list=m.edges().filter(e=>e.len>2).sort((a,b)=>a.len-b.len);
+  const list=m.edges().filter(e=>e.len>2&&!m.abuts(e)).sort((a,b)=>a.len-b.len);
   list.forEach((e,i)=>{e.put(doorKey,e.len/2,h-.1,e.len+.5,.2,.5,.14);if(i===0)e.put(doorKey,e.len/2,1.25,Math.min(2.6,e.len*.5),2.5,.1,.04);else windows(e,{n:Math.max(1,Math.round(e.len/3.4)),rows:[1.75],w:1.3,h:1.0});});
 };}
 

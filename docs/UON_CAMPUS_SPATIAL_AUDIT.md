@@ -30,6 +30,25 @@
 - **Landscape:** The Great Court and Chancellor's Court use mapped irregular polygons, 59 mapped pedestrian way segments and 77 mapped trees. Additional mapped green spaces and parking polygons are represented. Trees' species, canopy sizes and ornamental hedges are illustrative. Fountain basin shape and sculpture heading are not surveyed.
 - **Offline baseline:** The campus view uses the bundled snapshot consistently, not a network-dependent OSM API request or fallback rectangular layout. The source badge reports extraction date. The inspector separates geometric source from uncertain building identity. A north-up map-audit camera and a full-campus aerial preset expose layout relationships.
 
+## Building overlap audit
+
+`scripts/validate-campus-overlaps.mjs` builds all 500 buildings and building parts as the page does, plus the gates, boundary walls and footbridge, and tests every close pair triangle by triangle with 2 cm of slack. It also looks for parts hidden wholly inside a neighbour. It runs in `npm run check`.
+
+The mapped outlines themselves do not overlap at ground level; the five coincident pairs in the extract are towers standing on their own podiums. The faults were in the models, which reached beyond their outlines:
+
+| Pair | Cause | Correction |
+| --- | --- | --- |
+| Administration / Towers | Modelled as a full rectangle, up to 2.4 m into the tower | Roof and walls follow the mapped western recess |
+| Administration / Towers podium | Rear canopy, sunshade and roof overhang | Drawn in over the two western rear bays |
+| Education / Towers | North end squared off; tower base and coping bands too wide | Stepped mapped end; tower base and bands keep to the outline |
+| Towers / podium | Windows and bands on the shared wall | Omitted on party walls |
+| Taifa Hall / Gandhi Wing | Entrance canopy 3.8 m deep | 3.0 m deep |
+| Gandhi Wing / blue-roofed building | Eaves into the wing, 0.46 m gap | No eaves or windows on that side |
+| Faculty offices / laboratories | Roof overhang and trim across a shared wall | Omitted on the shared wall |
+| Main Gate / guardhouse and carport | Gatehouses drawn over both | Inferred gate position moved 2.7 m towards University Way |
+
+Trees, vehicles and street furniture are outside this check.
+
 ## Residual uncertainty
 
 The geometry has been matched to published OSM data; OSM is community-mapped, not a certified cadastral or engineering survey. In particular, the Administration Block and Taifa Hall exact building associations still require on-site or campus facilities-map confirmation, and the unnamed fountain node's identity is inferred. Roof forms, heights (except explicitly OSM-reported values), sculptures, and most road widths are visual estimates. An authoritative georeferenced university facilities plan or survey should replace those assumptions if made available.

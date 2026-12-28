@@ -78,7 +78,9 @@ function builder(group,surfaces){
   return {add,box,beam,final};
 }
 function gate(parent,r,surfaces){
-  const group=new THREE.Group();group.name='Main Gate · inferred position';group.position.set(r.center.x,0,r.center.z);group.rotation.y=r.angle;parent.add(group);
+  const group=new THREE.Group();group.name='Main Gate · inferred position';group.rotation.y=r.angle;parent.add(group);
+  // Set towards University Way, clear of the mapped guardhouse and carport beside the drive.
+  const forward=2.7;group.position.set(r.center.x-Math.sin(r.angle)*forward,0,r.center.z-Math.cos(r.angle)*forward);
   const {add,box,final}=builder(group,surfaces);
   const half=8.2,roofY=x=>3.68+1.92*Math.pow(1-Math.abs(x)/half,1.55)+.42*Math.pow(Math.abs(x)/half,12);
   function ribbon(k,lo,hi,z,d){

@@ -9,6 +9,7 @@ import { createProgressiveRenderer } from './campus-render.js';
 import { addArchitecture, addFrontages, architecture, contextArchitecture, contextNames } from './campus-architecture.js';
 import { lanesideParking, civilForecourt } from './campus-precinct.js';
 import {publicRealmPlan,addPublicRealm,distanceToRoute,addBelowGradeOverlay} from './campus-public-realm.js';
+import {architectureHeight,neighbourRings} from './campus-massing.js';
 import {contextReferences,contextColor,contextStyle,polygonGeometry,addContextRoof,addChapel,addAnniversary,addTheatreMarquee} from './campus-context.js';
 import { addCampusLife, addTurf } from './campus-life.js';
 import { createTrafficLayer } from './campus-traffic.js';
@@ -27,16 +28,6 @@ function clearGroup(group){
   const geometries=new Set(),materials=new Set();
   group.traverse(o=>{if(o.geometry)geometries.add(o.geometry);if(o.material)for(const m of [o.material].flat())materials.add(m);});
   group.clear();geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());
-}
-// Photo-proportioned heights where OSM has none; mapped heights always win.
-function architectureHeight(el){
-  const mapped=sourceHeight(el),photo={1302548201:13.6,1302548202:15,79418625:10.8,244282966:17.6,125224209:10.6,248966938:7.4,248966923:6.6,248966962:4.2,244282776:4.6,248965907:3.6,239939615:10.4,445860811:3.2,1302554836:3.2,445860804:3.2,1199232523:3,1199232524:3}[el.id];
-  // Untagged kiosks and guardrooms are single-storey, not two-storey blocks.
-  if(mapped.description==='Illustrative height'&&el.tags?.building!=='carport'&&!photo&&isRing(el)){
-    const p=ringPoints(el);let area=0;p.forEach((a,i)=>{const b=p[(i+1)%p.length];area+=a.x*b.z-b.x*a.z;});
-    if(Math.abs(area)/2<62)return {height:3,description:'Illustrative single storey'};
-  }
-  return photo&&mapped.description==='Illustrative height'?{height:photo,description:photo+' m · estimated by proportion'}:mapped;
 }
 export function createCampus(host){
   host.innerHTML=`<div class="app-shell campus-shell">
@@ -200,7 +191,7 @@ export function createCampus(host){
       }else if(architecture[lm.id]){
         // The mapped volume stays for picking and outlines; the model replaces it visually.
         // Alternative seven-bay study of the Administration Block: src/campus-administration.js.
-        mesh.visible=false;mesh.castShadow=false;feature=addArchitecture(buildings,pts,lm,surfaces);
+        mesh.visible=false;mesh.castShadow=false;feature=addArchitecture(buildings,pts,{...lm,neighbours:neighbourRings(source.id,pts)},surfaces);
       }else if(lm.height){addCampusRoof(buildings,pts,lm,surfaces);decorateBuilding(buildings,pts,lm,surfaces);}
       if(lm.kind==='fountain')feature=addFountain(buildings,center,surfaces);
       else if(lm.id==='court'){addTurf(foliage,pts);}
@@ -236,7 +227,7 @@ export function createCampus(host){
       if(kind||custom||named||isRoof){buildings.add(mesh);}else{
         geo.translate(0,mesh.position.y,0);unnamed.push(geo);
       }
-      if(kind){mesh.visible=false;mesh.castShadow=false;addArchitecture(buildings,pts,{id:'osm-'+el.id,model:kind,height},surfaces);}
+      if(kind){mesh.visible=false;mesh.castShadow=false;addArchitecture(buildings,pts,{id:'osm-'+el.id,model:kind,height,neighbours:neighbourRings(el.id,pts)},surfaces);}
       else if(custom){
         mesh.visible=false;mesh.castShadow=false;
         if(el.id===79689255)addChapel(buildings,pts,height);
