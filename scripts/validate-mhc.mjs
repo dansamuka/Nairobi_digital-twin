@@ -26,10 +26,11 @@ for (const lm of landmarks) assert(lm.rect ? rects[lm.rect] : lm.poly ? polygons
 for (const s of presets) assert((!s.on || rects[s.on]) && (!s.at || polygons[s.at]) && s.eye.every(Number.isFinite));
 const roof = pitchedRoof(20, 10, 3, .4, { over: 0 }); assert(Math.abs(roof.top - 5) < 1e-6); const n = roof.geometry.attributes.normal; for (let i = 0; i < n.count; i++) assert(n.getY(i) > .5, 'roof faces point up');
 const group = new THREE.Group(); buildCompound(group, createMhcMaterials(), lines.wallNorth); addPalms(group, [{ x: 0, z: 0 }], palmMaterial());
-// Chairs face the stage and none stand on it; the stage is at the photographed east end.
-const chairs = group.getObjectByName('auditorium chairs'), m4 = new THREE.Matrix4(), facing = new THREE.Vector3(); assert(hallLayout.stage === 1 && chairs.count > 500);
-const east = toWorld(a, a.L / 2, 0), west = toWorld(a, -a.L / 2, 0); assert(east.x > west.x, 'local +X is east');
-for (let i = 0; i < chairs.count; i++) { chairs.getMatrixAt(i, m4); facing.set(-1, 0, 0).transformDirection(m4); const at = { x: m4.elements[12], z: m4.elements[14] }; assert(facing.x * (east.x - at.x) + facing.z * (east.z - at.z) > 0, 'chair faces the stage'); const q = toLocal(a, at); assert(q.x < a.L / 2 - 8.6 && q.x > -a.L / 2 + hallLayout.partition + 1); }
+// The stage is on the wall facing the main entrance, the pool lies behind that
+// wall, and every chair faces the stage without standing on it.
+const chairs = group.getObjectByName('auditorium chairs'), m4 = new THREE.Matrix4(), facing = new THREE.Vector3(); assert(hallLayout.stageWall === 'north' && chairs.count > 500);
+const poolAt = toLocal(a, centroidXZ(polygons.pool)); assert(poolAt.z < -a.D / 2 && Math.abs(poolAt.x) < a.L / 2, 'pool is behind the stage wall'); assert(toLocal(a, p).z > a.D / 2, 'entrance is on the opposite wall');
+for (let i = 0; i < chairs.count; i++) { chairs.getMatrixAt(i, m4); facing.set(-1, 0, 0).transformDirection(m4); const c = { x: m4.elements[12], z: m4.elements[14] }, q = toLocal(a, c), f = toLocal(a, { x: c.x + facing.x, z: c.z + facing.z }); assert(f.z - q.z < -.99, 'chair faces the stage wall'); assert(q.z > -a.D / 2 + 9 && q.z < a.D / 2 - 2 && q.x > -a.L / 2 + hallLayout.partition + 1 && q.x < a.L / 2 - 1); }
 assert(group.getObjectByName('mhc step'), 'entrance steps are modelled');
 let triangles = 0; group.traverse(o => { if (!o.isMesh) return; const g = o.geometry, v = g.attributes.position; for (let i = 0; i < v.array.length; i++) assert(Number.isFinite(v.array[i]), o.name); triangles += (g.index ? g.index.count : v.count) / 3 * (o.isInstancedMesh ? o.count : 1); });
 assert(triangles > 20000 && triangles < 400000, 'triangle budget ' + triangles);
