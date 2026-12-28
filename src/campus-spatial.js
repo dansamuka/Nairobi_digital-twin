@@ -1,9 +1,13 @@
 // Source-linked spatial helpers. All horizontal geometry comes from the
 // reviewed OpenStreetMap extract; geometry processing is pure and deterministic.
-import snapshot from '../data/campus-osm-snapshot.json' with {type:'json'};
+import mappedSnapshot from '../data/campus-osm-snapshot.json' with {type:'json'};
+import corrections from '../data/campus-outline-corrections.json' with {type:'json'};
 import {createProjection,polygonAreaXZ} from './geo.js';
 import {campusOrigin,campusBbox} from './campus-data.js';
 
+// The extract stays as downloaded. Outlines that imagery shows to be displaced are
+// replaced here; the original vertices remain available as mappedGeometry.
+const snapshot={...mappedSnapshot,elements:mappedSnapshot.elements.map(e=>{const c=e.type==='way'&&corrections.ways[e.id];return c?{...e,geometry:c.geometry,mappedGeometry:e.geometry,correction:c.note}:e;})};
 export const spatialSnapshot=snapshot;
 export const projection=createProjection(campusOrigin);
 export const projectPoint=(lon,lat)=>projection.project(lon,lat);

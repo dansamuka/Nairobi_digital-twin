@@ -5,6 +5,7 @@ Models are in `src/campus-architecture.js`. Plans are the mapped OSM outlines. N
 ## Photographs used
 - [Finance office gallery, "The University of Nairobi Building and Colleges"](https://finance.uonbi.ac.ke/index.php/node/576): labelled photos of Education, Gandhi Wing (aerial), Gandhi Library / Administration Block, Towers, library entrance, Hyslop, 8-4-4 and the fountain.
 - [Campus aerial](https://humanresource.uonbi.ac.ke/functional-unit/security-services): roofs and massing, taken before the Towers were built.
+- Satellite views (Esri World Imagery and Google Maps, viewed 28 December 2026): roof outlines of the Towers, helipad, podium and Administration. Used for measurement only.
 - [Iconic Building page](https://ipmo.uonbi.ac.ke/node/259): Administration front, Towers with Education and Administration, Hyslop.
 - [Library historical gallery](https://uonlibrary.uonbi.ac.ke/basic-page/uon-historical-gallery): 1960s-2007 views of the Gandhi Wing, Gandhi Library and the library aerial.
 - [Civil Engineering department presentation](https://civil.uonbi.ac.ke/sites/civil.uonbi.ac.ke/files/2020-08/Recorded%20Chairman%20CCED%20UoN%20Presentation.pdf): Civil Block from Harry Thuku Road, and a satellite view of roofs.
@@ -15,7 +16,7 @@ Models are in `src/campus-architecture.js`. Plans are the mapped OSM outlines. N
 ## What is modelled
 | Building | Features seen in photographs | Assumed |
 | --- | --- | --- |
-| UoN Towers | Pale panelled side slabs with small square windows; four blue glass strips and three balconied bays; lettered crown; taller east core; hexagonal helipad; curved front with orange terrace | North front; floor-by-floor spacing |
+| UoN Towers | Pale panelled side slabs with small square windows; four blue glass strips and three balconied bays; lettered crown; taller east core; octagonal helipad; taller block behind the east side; curved front with orange terrace | North front; floor-by-floor spacing |
 | Administration (Gandhi Library) | Eight gables; tapered pebble piers; hexagonal bays; green soffits; four sunshades; long canopy; mostly brown panels at the east end | Rear front; 14.6 m eaves, from facade proportions |
 | Gandhi Wing | White bands and ribbon windows; terracotta wing ends and entrance slab; ochre stair blocks; top fin band; pale gabled roofs | East fronts; entrance slab width |
 | Education | Three storeys over an arcade; louvres between fins; pierced end panels; south fins; blue roof; lift box | West front |

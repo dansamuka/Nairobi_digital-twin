@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 
 export const roofProfiles={
-  towers:{type:'crown',label:'Flat roof, taller east core and hexagonal helipad',confidence:'Photo-referenced · rooftop plan inferred',source:'https://ipmo.uonbi.ac.ke/node/259'},
+  towers:{type:'crown',label:'Flat roof, taller east core and octagonal helipad',confidence:'Photo-referenced · rooftop plan inferred',source:'https://ipmo.uonbi.ac.ke/node/259'},
   taifa:{type:'hall',label:'Low-pitched auditorium massing',confidence:'Provisional · exterior roof not verified',source:'https://dca.uonbi.ac.ke/basic-page/taifa-hall'},
   gandhi:{type:'terrace',label:'Low pale gables along each wing',confidence:'Aerial-photo interpretation',source:'https://humanresource.uonbi.ac.ke/'},
   education:{type:'gable',label:'Light-blue shallow double-slope roof',confidence:'Aerial-photo interpretation',source:'https://humanresource.uonbi.ac.ke/'},
