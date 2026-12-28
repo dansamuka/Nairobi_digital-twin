@@ -26,7 +26,7 @@ The map-derived geometric area is not the university's reported plinth or usable
 
 **Science Theatre:** Continuous rounded two-lobed silhouette with low massing, pale concrete coping following every OSM perimeter segment, two footprint-clipped roof surfaces, a small illustrative vent, shaded fascia reveal, base and restrained illustrative upper openings. The visible aerial appearance guides the color/form; facade details and roof construction awaiting close-range photographs.
 
-Both use the existing Three.js engine and original procedural materials, without external image loads or new packages. The landmark list and dedicated camera presets expose both the architecture and source references. Both remain independently inspectable with OSM way IDs, annotated uncertainty, and roof references.
+Both use the existing Three.js engine and original procedural materials, without external image loads or new packages. The static directional shadow map is refreshed only after geometry, lighting or layer changes; architecture inspection raycasts use the mapped mass proxy rather than testing every instance on pointer movement. The landmark list and dedicated camera presets expose both the architecture and source references. Both remain independently inspectable with OSM way IDs, annotated uncertainty, and roof references.
 
 ## Validation
 

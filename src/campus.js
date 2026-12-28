@@ -56,6 +56,9 @@ export function createCampus(host){
   const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'low-power'});
   renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.5));
   renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFShadowMap;
+  // Static campus, fixed directional shadow camera: refresh only when
+  // lighting, geometry or shadow-casting layers change, not on every orbit.
+  renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=true;
   renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.outputColorSpace=THREE.SRGBColorSpace;
   viewport.appendChild(renderer.domElement);
   const scene=new THREE.Scene(),surfaces=createCampusMaterials();
@@ -222,22 +225,22 @@ export function createCampus(host){
     $('.campus-source').textContent='OSM snapshot · '+spatialSnapshot.metadata.extracted;
     $('.campus-source').dataset.mode='snapshot';
     $('.campus-confidence').textContent=`${mapped} mapped landmark outlines, ${inferred} unnamed candidate outlines, ${points} mapped fountain point (identity inferred). ${contextCount} additional context footprints, ${seenRoads.size}/${corridors.length} named corridors, ${pathCount} mapped pedestrian ways, ${treePoints.length} mapped trees. Dimensions, road widths and sculpture orientation remain estimates. Offline snapshot; no live map request required.`;
-    if(selected)inspect(selected);requestDraw();
+    renderer.shadowMap.needsUpdate=true;if(selected)inspect(selected);requestDraw();
   }
   function pick(e){
     const r=renderer.domElement.getBoundingClientRect();if(!r.width||!r.height)return null;
     pointer.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);ray.setFromCamera(pointer,camera);
-    return ray.intersectObjects([...entries.values()].flatMap(e=>e.feature?[e.mesh,e.feature]:[e.mesh]),true)[0]?.object.userData.id||null;
+    return ray.intersectObjects([...entries.values()].flatMap(e=>e.feature&&!scienceProfiles[e.lm.id]?[e.mesh,e.feature]:[e.mesh]),true)[0]?.object.userData.id||null;
   }
   let start=null;
   renderer.domElement.addEventListener('pointerdown',e=>{start=[e.clientX,e.clientY];});
   renderer.domElement.addEventListener('pointerup',e=>{if(start&&e.button===0&&Math.hypot(e.clientX-start[0],e.clientY-start[1])<6)inspect(pick(e));start=null;});
   renderer.domElement.addEventListener('pointermove',e=>{if(e.buttons)return;const id=pick(e);if(id!==hovered){hovered=id;renderer.domElement.style.cursor=id?'pointer':'grab';paintHighlights();}});
   renderer.domElement.addEventListener('pointerleave',()=>{hovered=null;start=null;paintHighlights();});
-  host.querySelectorAll('[data-layer]').forEach(el=>el.onchange=()=>{if(el.dataset.layer==='labels')labelVisible=el.checked;else if(el.dataset.layer==='roads')roads.visible=el.checked;else foliage.visible=el.checked;requestDraw();});
+  host.querySelectorAll('[data-layer]').forEach(el=>el.onchange=()=>{if(el.dataset.layer==='labels')labelVisible=el.checked;else {if(el.dataset.layer==='roads')roads.visible=el.checked;else foliage.visible=el.checked;renderer.shadowMap.needsUpdate=true;}requestDraw();});
   function lighting(i){
     const states=[['Morning',-300,170,-170,0xffe1af,2.6],['Midday',120,360,-110,0xfff4df,2.7],['Golden Hour',260,95,180,0xffb571,3.4]];
-    const [name,x,y,z,color,intensity]=states[i];sun.position.set(x,y,z);sun.color.set(color);sun.intensity=intensity;ambient.intensity=[.85,1,.55][i];scene.backgroundIntensity=[.86,1,.68][i];scene.environmentIntensity=[.62,.72,.49][i];renderer.toneMappingExposure=[.96,.94,.91][i];$('.campus-time').textContent=name;requestDraw();
+    const [name,x,y,z,color,intensity]=states[i];sun.position.set(x,y,z);sun.color.set(color);sun.intensity=intensity;ambient.intensity=[.85,1,.55][i];scene.backgroundIntensity=[.86,1,.68][i];scene.environmentIntensity=[.62,.72,.49][i];renderer.toneMappingExposure=[.96,.94,.91][i];$('.campus-time').textContent=name;renderer.shadowMap.needsUpdate=true;requestDraw();
   }
   $('.campus-light').oninput=e=>lighting(Number(e.target.value));
   $('.campus-mobile').onclick=()=>{const open=$('.campus-controls').classList.toggle('mobile-open');$('.campus-mobile').setAttribute('aria-expanded',String(open));};
