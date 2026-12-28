@@ -27,4 +27,4 @@ for(const pts of [square,concave]){
 const g=new THREE.Group();const fountain=addFountain(g,{x:1,z:2},materials);
 assert(fountain.children.length>10);
 fountain.traverse(o=>{if(o.isMesh){assert.equal(o.userData.id,'fountain');assert(o.geometry.attributes.position.array.every(Number.isFinite));}});
-console.log('OK: 6 roof profiles, concave polygon clipping, fountain mesh and picking metadata');
+console.log('OK: '+Object.keys(roofProfiles).length+' roof profiles, concave polygon clipping, fountain mesh and picking metadata');

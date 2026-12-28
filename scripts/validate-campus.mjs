@@ -30,18 +30,25 @@ for(const l of landmarks){
   }else{assert.equal(l.id,'fountain');assert.equal(r.source.id,4435945968);assert.equal(r.source.tags.amenity,'fountain');}
   if(l.approx)assert(r.confidence.startsWith('inferred'),'Candidate incorrectly presented as confirmed');
 }
-assert.deepEqual([...ids].sort(),['admin','chancellor','court','education','fountain','gandhi','library','taifa','towers']);
+assert.deepEqual([...ids].sort(),['admin','chancellor','court','education','fountain','gandhi','hyslop','library','science-theatre','taifa','towers']);
 const tower=resolved.get('towers'),court=resolved.get('court'),chancellor=resolved.get('chancellor');
 assert.equal(tower.source.id,1408251906);assert.equal(tower.source.tags['building:levels'],'22');
 assert.equal(chancellor.source.id,1302874731);assert(chancellor.center.x<court.center.x-350&&chancellor.center.z<court.center.z-150);
 assert(resolved.get('education').center.x<court.center.x&&resolved.get('gandhi').center.x>court.center.x);
 assert(resolved.get('admin').center.z<court.center.z&&resolved.get('library').center.x<court.center.x);
 assert(resolved.get('fountain').center.z>court.center.z);
+assert.equal(resolved.get('hyslop').source.id,79594296);
+assert.equal(resolved.get('science-theatre').source.id,79594593);
+assert.equal(resolved.get('hyslop').confidence,'mapped');
+assert.equal(resolved.get('science-theatre').confidence,'mapped');
+assert(resolved.get('science-theatre').center.x>resolved.get('hyslop').center.x);
+assert(resolved.get('hyslop').center.z>court.center.z);
 assert.equal(resolved.get('taifa').confidence,'inferred-identity');
 assert.equal(resolved.get('admin').confidence,'inferred-identity');
 const parts=spatialSnapshot.relations.find(r=>r.id===19280751);
 assert(parts.members.some(m=>m.ref===1408251906&&m.role==='part')&&parts.members.some(m=>m.ref===1408833838&&m.role==='part')&&parts.members.some(m=>m.ref===1408251907&&m.role==='outline'));
 const context=contextBuildings(spatialSnapshot.elements,landmarks);
+assert(!context.some(e=>[79594296,79594593].includes(e.id)),'Detailed science landmarks duplicated as context');
 assert(context.length>=70,'Mapped building context missing');
 assert(context.some(e=>e.id===1408833838)&&!context.some(e=>e.id===1408251907),'Tower podium/parent double rendering');
 assert(context.every(e=>!ways.has(e.id)&&(!e.tags['building:part']||e.id===1408833838)));
