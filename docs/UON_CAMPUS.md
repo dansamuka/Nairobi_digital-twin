@@ -2,7 +2,7 @@
 
 - Scope: Main Campus academic precinct and western Chancellor's Court context. The UoN handbook describes University Way/Nyerere Road, Harry Thuku Road, Mamlaka Road and Nairobi River as the broad campus bounds. This scene is a focused interpretation, not a legal campus boundary.
 - Projection: EPSG:4326 to EPSG:32737, campus-local origin; one scene unit = one metre.
-- Current positioning: a reviewed, bundled OSM snapshot dated 2026-12-28 contains ten landmark outlines (eight named/part matches and two inferred identities), a mapped fountain point, 86 further building/context outlines, 59 mapped pedestrian ways, and 77 mapped tree points. It replaces the older runtime Overpass and rectangular fallback design. See [spatial audit](UON_CAMPUS_SPATIAL_AUDIT.md) for the source IDs and measured changes.
+- Current positioning: a reviewed, bundled OSM snapshot dated 2026-12-28 contains ten landmark outlines (eight named/part matches and two inferred identities), a mapped fountain point, 492 further building/context outlines or relation parts, 93 mapped pedestrian linear ways (including the separately rendered bridge branches), six pedestrian areas and 166 mapped tree points. It replaces the older runtime Overpass and rectangular fallback design. The [expanded public-realm audit](UON_PUBLIC_REALM.md) explains the new scope and provenance. See [spatial audit](UON_CAMPUS_SPATIAL_AUDIT.md) for the source IDs and measured changes.
 - The fountain's OSM point is unnamed; sculpture identity is inferred from its location and campus photographs. Taifa Hall and the Administration Block use mapped unnamed candidate outlines, not confirmed names.
 - OSM reports 66 m for Towers and 20 m for JKML; neither is independently surveyed. The separately mapped six-storey Towers podium uses an estimated height. Other building heights, road widths, sculpture details and tree sizes remain procedural.
 - No interiors, campus boundary survey, verified tree canopy footprints, photogrammetry, or exact façade geometry are claimed.
@@ -18,14 +18,14 @@ Visual references (architectural vocabulary, not traced or texture-mapped photog
 - [Jomo Kenyatta Memorial Library](https://uonlibrary.uonbi.ac.ke/basic-page/jomo-kenyatta-memorial-library) and [physical resources](https://uonlibrary.uonbi.ac.ke/basic-page/physical-resources): pale cladding, ribbon windows and sheltered glazed entrance.
 - [University Dean of Students](https://academics.uonbi.ac.ke/sections/dean-students): warmer cladding and glazed entrance vocabulary.
 
-Other buildings are interpretive campus-style architecture. Building facade bay repetitions, roof masses, hedges, flowers, lane paint, sidewalks, and canopy shapes are illustrative. No new coordinates or measured heights are inferred from the photographs, and this is not a photogrammetric replica.
+Other buildings are interpretive campus-style architecture, except where specific mapped attributes or referenced photographs are available. The expanded snapshot fixes mapped hedge and sidewalk positions; hedge heights, furniture forms, lane paint, and undocumented canopy dimensions remain illustrative. No new coordinates or measured heights are inferred from the photographs, and this is not a photogrammetric replica.
 
 ## Photorealism pass
 
 - **Progressive lighting** (`src/campus-render.js`): moving the camera draws one ordinary frame. When it rests, up to 72 frames (36 on touch devices, 24 on slow ones) are averaged with a jittered camera, sun and shadow-tested sky directions. This gives smooth edges, soft shadows and real ambient occlusion. It then stops, so an idle page uses no GPU time.
 - **Surfaces** (`src/realism.js`): rain streaks, red-soil splash, worn turf and patched asphalt are computed in world space, so textures no longer visibly repeat. Window panes vary in tint and some have curtains drawn.
-- **Trees**: still only at the 77 mapped OSM points. Branches, leaf cards, crown shape and species are illustrative.
-- **Neighbouring buildings**: outlines and heights are unchanged. Window rhythm, wall colours and roof coverings are illustrative and not observed.
+- **Trees**: 166 mapped OSM points plus clearly identified illustrative canopies within mapped wooded areas and tree rows. Branches, leaf cards, crown shape and species are illustrative.
+- **Neighbouring buildings**: 492 mapped outlines/parts; source-tagged heights, building levels, roof forms and colours are used when available. Undocumented facade/window details remain illustrative; selected surrounding landmarks have photo-referenced forms.
 - **Vehicles and people** (`src/campus-life.js`): generated along mapped roads, parking areas and footways. They are not counts or observations, and one layer switch hides them.
 - **Sun direction**: morning light now comes from the east and golden hour from the west; the two were reversed. The three light settings remain representative, not computed for a date.
 - **Clean view** hides panels and labels.

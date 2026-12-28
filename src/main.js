@@ -11,33 +11,44 @@ import { createTour, smoothCamera } from './tour.js';
 import { lightState } from './realism.js';
 
 const shell=document.querySelector('#app');
-shell.innerHTML='<nav class="view-tabs" aria-label="Digital twin views" role="tablist"><button id="tab-cbd" role="tab" aria-controls="city-view">Nairobi CBD</button><button id="tab-campus" role="tab" aria-controls="campus-view">UoN Main Campus</button></nav><div id="city-view" class="twin-view" role="tabpanel" aria-labelledby="tab-cbd"></div><div id="campus-view" class="twin-view" role="tabpanel" aria-labelledby="tab-campus" hidden></div>';
-const app=shell.querySelector('#city-view'), campusHost=shell.querySelector('#campus-view');
-let activeView, cityStarted=false, campusStarted=false, campus;
-function selectView(view){
-  activeView=view;
-  const city=view==='cbd';
-  app.hidden=!city; campusHost.hidden=city;
-  for(const [id,selected] of [['tab-cbd',city],['tab-campus',!city]]){
-    const b=shell.querySelector('#'+id);b.setAttribute('aria-selected',String(selected));b.tabIndex=selected?0:-1;
+// Site views load on first visit; the CBD view is initialised below.
+const views=[
+  {id:'cbd',hash:'#cbd',label:'Nairobi CBD'},
+  {id:'campus',hash:'#uon-campus',label:'UoN Main Campus',load:host=>import('./campus.js').then(m=>m.createCampus(host))},
+  {id:'mhc',hash:'#mamlaka-ruaka',label:'Mamlaka Hill Chapel, Ruaka',load:host=>import('./mhc.js').then(m=>m.createMhc(host))}
+];
+const hostId=v=>v.id==='cbd'?'city-view':v.id+'-view';
+shell.innerHTML='<nav class="view-tabs" aria-label="Digital twin views" role="tablist">'+views.map(v=>`<button id="tab-${v.id}" role="tab" aria-controls="${hostId(v)}">${v.label}</button>`).join('')+'</nav>'+views.map(v=>`<div id="${hostId(v)}" class="twin-view" role="tabpanel" aria-labelledby="tab-${v.id}"${v.id==='cbd'?'':' hidden'}></div>`).join('');
+const app=shell.querySelector('#city-view');
+let activeView,cityStarted=false;
+function selectView(id){
+  activeView=id;
+  for(const v of views){
+    const selected=v.id===id,b=shell.querySelector('#tab-'+v.id);
+    shell.querySelector('#'+hostId(v)).hidden=!selected;
+    b.setAttribute('aria-selected',String(selected));b.tabIndex=selected?0:-1;
+    if(!selected)v.view?.setActive(false);
   }
-  if(city){
-    campus?.setActive(false);
+  if(id==='cbd'){
     if(!cityStarted){cityStarted=true;init().catch(err=>{console.error(err);ui.setStats({osm:'INIT ERROR',buildings:'—',roads:'—',rail:'—',landmarks:'—'});});}
     else{sceneKit?.resize();updateEnvironment();}
-  }else{
-    tour?.stop();
-    if(!campusStarted){
-      campusStarted=true;campusHost.textContent='Loading campus…';
-      import('./campus.js').then(({createCampus})=>{campus=createCampus(campusHost);campus.setActive(activeView==='campus');}).catch(err=>{console.error(err);campusHost.textContent='Campus viewer unavailable. Reload to retry.';campusStarted=false;});
-    }else campus?.setActive(true);
+    return;
   }
+  tour?.stop();
+  const v=views.find(x=>x.id===id),host=shell.querySelector('#'+hostId(v));
+  if(v.started){v.view?.setActive(true);return;}
+  v.started=true;host.textContent='Loading '+v.label+'…';
+  v.load(host).then(view=>{v.view=view;view.setActive(activeView===id);}).catch(err=>{console.error(err);host.textContent=v.label+' viewer unavailable. Reload to retry.';v.started=false;});
 }
-const route=()=>selectView(location.hash==='#uon-campus'?'campus':'cbd');
-function navigate(view){const hash=view==='campus'?'#uon-campus':'#cbd';if(location.hash===hash)selectView(view);else location.hash=hash;}
-shell.querySelector('#tab-cbd').onclick=()=>navigate('cbd');
-shell.querySelector('#tab-campus').onclick=()=>navigate('campus');
-shell.querySelector('.view-tabs').addEventListener('keydown',e=>{if(['ArrowLeft','ArrowRight','Home','End'].includes(e.key)){e.preventDefault();const v=e.key==='Home'?'cbd':e.key==='End'?'campus':activeView==='cbd'?'campus':'cbd';navigate(v);shell.querySelector(v==='cbd'?'#tab-cbd':'#tab-campus').focus();}});
+const route=()=>selectView((views.find(v=>v.hash===location.hash)||views[0]).id);
+function navigate(id){const {hash}=views.find(v=>v.id===id);if(location.hash===hash)selectView(id);else location.hash=hash;}
+for(const v of views)shell.querySelector('#tab-'+v.id).onclick=()=>navigate(v.id);
+shell.querySelector('.view-tabs').addEventListener('keydown',e=>{
+  if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;
+  e.preventDefault();const n=views.length,i=views.findIndex(v=>v.id===activeView);
+  const v=views[e.key==='Home'?0:e.key==='End'?n-1:(i+(e.key==='ArrowRight'?1:n-1))%n];
+  navigate(v.id);shell.querySelector('#tab-'+v.id).focus();
+});
 window.addEventListener('hashchange',route);
 let phase=9, time=9.5, weather='clear', activityDensity=0.65;
 let sceneKit, projection, manifest, cameraPresets, landmarkLayers, contextLayers, terrain, rain, streetscape, activity, quality, tour;

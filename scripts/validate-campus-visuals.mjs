@@ -20,6 +20,7 @@ for(const pts of [square,concave]){
   assert(Math.abs(area-expected)<1e-5,`Roof clipping: ${area} vs ${expected}`);
   for(const lm of landmarks.filter(l=>l.height)){
     assert(roofProfiles[lm.id]?.source&&roofProfiles[lm.id].confidence);
+    if(lm.id==='science-theatre')continue; // Its roof is part of the theatre model; see validate-campus-science.mjs.
     const g=new THREE.Group();addCampusRoof(g,pts,lm,materials);assert(g.children.length>0,lm.id);
     g.traverse(o=>{if(o.isMesh)assert(o.geometry.attributes.position.array.every(Number.isFinite),lm.id);});
   }
