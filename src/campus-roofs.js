@@ -9,7 +9,7 @@ export const roofProfiles={
   gandhi:{type:'terrace',label:'Stepped flat terraces and pale roof on projecting wing',confidence:'Aerial-photo interpretation',source:'https://humanresource.uonbi.ac.ke/'},
   education:{type:'gable',label:'Light-blue shallow double-slope roof',confidence:'Aerial-photo interpretation',source:'https://humanresource.uonbi.ac.ke/'},
   library:{type:'double',label:'Parallel pale pitched roof sections',confidence:'Aerial-photo interpretation',source:'https://erepository.uonbi.ac.ke/items/ae4c210c-47f6-473c-a1e7-4b80bda6d713'},
-  admin:{type:'folded',label:'Repeated folded, peaked gables and deep eaves',confidence:'Photo-referenced · former library / administration identity',source:'https://erepository.uonbi.ac.ke/server/api/core/bitstreams/08110ce3-2e25-49b8-a1e6-13c85d166618/content#page=2'},
+  admin:{type:'folded',label:'Seven interpreted folded plate roof bays · dark soffit · continuous pale zigzag fascia',confidence:'Photo-referenced · bay count, pitch and former library / administration identity inferred',source:'https://erepository.uonbi.ac.ke/server/api/core/bitstreams/08110ce3-2e25-49b8-a1e6-13c85d166618/content#page=2'},
   hyslop:{type:'hyslop',label:'Long pale shallow roof with low edge and longitudinal seam',confidence:'Photo-referenced roofline and aerial appearance; pitch estimated',source:'https://humanresource.uonbi.ac.ke/'},
   'science-theatre':{type:'science',label:'Two rounded low-profile roof lobes: pale shallow crown, darker recessed deck and continuous coping',confidence:'Aerial-photo interpretation; roof construction, split line, pitch and material estimates',source:'https://humanresource.uonbi.ac.ke/'}
 };
@@ -257,7 +257,7 @@ export function addCampusRoof(group,points,lm,surfaces){
       }
       break;
     }
-    case 'folded': metal('u',Math.max(3,Math.min(9,Math.round(U/5.6))),Math.min(2.2,U*.07),'roofMetal');break;
+    case 'folded': metal('u',7,1.75,'roofMetal');break;
     case 'gable': metal('v',1,Math.min(1.7,V*.075),'roofBlue');break;
     case 'double': metal('v',2,Math.min(2.2,V*.10),'roofMetal');break;
     case 'hall': metal('v',1,Math.min(1.25,V*.055),'roofMetal');break;
