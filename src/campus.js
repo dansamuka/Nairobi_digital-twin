@@ -90,10 +90,19 @@ export function createCampus(host){
     pending=false;if(!active)return;
     renderer.render(scene,camera);
     const w=viewport.clientWidth,h=viewport.clientHeight;
+    const occupied=[];
     for(const l of labels){
       vec.set(l.x,l.y,l.z).project(camera);
       const visible=labelVisible&&(!l.road||roads.visible)&&vec.z>=-1&&vec.z<=1&&Math.abs(vec.x)<.98&&Math.abs(vec.y)<.98;
-      l.el.hidden=!visible;if(visible)l.el.style.transform=`translate(${(vec.x+1)*w/2}px,${(1-vec.y)*h/2}px) translate(-50%,-50%)`;
+      l.el.hidden=!visible;
+      if(visible){
+        l.el.style.transform=`translate(${(vec.x+1)*w/2}px,${(1-vec.y)*h/2}px) translate(-50%,-50%)`;
+        // Landmark labels are registered before road labels. At small viewports,
+        // hide collisions instead of obscuring other labels; the list stays accessible.
+        const r=l.el.getBoundingClientRect();
+        const collision=occupied.some(p=>r.left<p.right+3&&r.right>p.left-3&&r.top<p.bottom+3&&r.bottom>p.top-3);
+        if(collision)l.el.hidden=true;else occupied.push(r);
+      }
     }
   }
   function requestDraw(){if(active&&!pending){pending=true;requestAnimationFrame(draw);}}
