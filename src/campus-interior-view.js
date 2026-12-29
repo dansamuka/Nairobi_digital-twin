@@ -1,11 +1,9 @@
 import * as THREE from 'three';
-import { campusInteriors, interiorSources } from './campus-interior-data.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { buildInteriorFloor } from './campus-interior-mesh.js';
 
 const option = (label, value) => new Option(label, value);
 
-export function createInteriorView(host, camera, controls, renderer, {onEnter, onExit, redraw}) {
+export function createInteriorView(host, camera, controls, renderer, {interiors, sources, buildFloor, onEnter, onExit, redraw}) {
   const panel = host.querySelector('.campus-interior');
   const buildingSelect = panel.querySelector('[name="interior-building"]');
   const floorSelect = panel.querySelector('[name="interior-floor"]');
@@ -50,7 +48,7 @@ export function createInteriorView(host, camera, controls, renderer, {onEnter, o
     renderer.shadowMap.needsUpdate = true;
   }
 
-  for (const [id, profile] of Object.entries(campusInteriors)) buildingSelect.append(option(profile.name, id));
+  for (const [id, profile] of Object.entries(interiors)) buildingSelect.append(option(profile.name, id));
   let building, floor, saved, opener;
 
   function aim() {
@@ -77,16 +75,16 @@ export function createInteriorView(host, camera, controls, renderer, {onEnter, o
   }
 
   function selectFloor() {
-    const level = campusInteriors[building].levels.find(entry => entry.id === floorSelect.value);
+    const level = interiors[building].levels.find(entry => entry.id === floorSelect.value);
     const previous = floor;
-    floor = buildInteriorFloor(building, level);
+    floor = buildFloor(building, level);
     if (previous) { scene.remove(previous.object); previous.dispose(); }
     scene.add(floor.object);
     viewSelect.replaceChildren(option('Floor cutaway', '-1'), ...floor.views.map(({name}, index) => option(name, index)));
     detail.textContent = level.detail;
-    const references = new Set([...level.references, ...campusInteriors[building].references]);
+    const references = new Set([...level.references, ...interiors[building].references]);
     const links = Array.from(references, key => {
-      const [label, url] = interiorSources[key];
+      const [label, url] = sources[key];
       const link = document.createElement('a');
       link.href = url;
       link.target = '_blank';
@@ -101,7 +99,7 @@ export function createInteriorView(host, camera, controls, renderer, {onEnter, o
   function selectBuilding(id, start) {
     building = id;
     buildingSelect.value = id;
-    const profile = campusInteriors[id];
+    const profile = interiors[id];
     floorSelect.replaceChildren(...profile.levels.map(level => option(level.name, level.id)));
     floorSelect.value = start || profile.defaultLevel;
     selectFloor();

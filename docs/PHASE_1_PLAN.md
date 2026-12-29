@@ -1,5 +1,7 @@
 # Phase 1 — Exact Implementation Plan
 
+> **Superseded for the CBD (December 2026).** The phased viewer and live map described here were replaced; see [CBD.md](CBD.md).
+
 ## Objective
 
 Create a neutral-material geospatial greybox whose silhouette and city-block relationships already read as Nairobi before any detailed façade work begins.

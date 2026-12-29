@@ -1,12 +1,14 @@
 {
-  "schema_version": "1.0",
+  "schema_version": "1.1",
   "presets": [
-    {"id":"city_square_civic_core","name":"City Square Civic Core","anchor_wgs84":[36.82242,-1.28783],"eye_height_m":1.7,"target_ids":["kicc","city_hall","supreme_court"],"purpose":"Ground-level civic-core recognition and scale"},
-    {"id":"uhuru_park_skyline","name":"Uhuru Park Skyline","anchor_wgs84":[36.8148,-1.289],"eye_height_m":3.0,"target_ids":["kicc","teleposta","times_tower"],"purpose":"Classic park-to-CBD skyline relationship"},
-    {"id":"kicc_rooftop","name":"KICC Rooftop","anchor_wgs84":[36.8230556,-1.2886111],"eye_height_m":105.0,"target_ids":["parliament","city_hall","teleposta","national_archives"],"purpose":"Aerial geographic validation of civic blocks"},
-    {"id":"railway_forecourt","name":"Railway Forecourt","anchor_wgs84":[36.8282,-1.2916],"eye_height_m":2.0,"target_ids":["times_tower","kicc","afya_centre"],"purpose":"Rail corridor and southeast CBD relationship"},
-    {"id":"haile_selassie_times","name":"Haile Selassie / Times Tower","anchor_wgs84":[36.826,-1.292],"eye_height_m":2.2,"target_ids":["times_tower","kicc"],"purpose":"Validate Times Tower/KICC relative placement"},
-    {"id":"upper_hill_to_cbd","name":"Upper Hill to CBD","anchor_wgs84":[36.813,-1.303],"eye_height_m":35.0,"target_ids":["britam_tower","uap_tower","kicc"],"purpose":"Keep Upper Hill and CBD as distinct but connected skyline clusters"},
-    {"id":"kenyatta_avenue_west","name":"Kenyatta Avenue West","anchor_wgs84":[36.8145,-1.2866],"eye_height_m":2.0,"target_ids":["nyayo_house","teleposta","im_bank_tower"],"purpose":"Validate Kenyatta Avenue street wall and western CBD approach"}
+    {"id":"city_square_civic_core","name":"City Square and KICC","anchor_wgs84":[36.82205,-1.287869],"eye_height_m":5,"look_height_m":32,"target_ids":["kicc"],"purpose":"Compare with City Square photographs: tower, cone and plenary block"},
+    {"id":"parliament_clock_tower","name":"Parliament Road and clock tower","anchor_wgs84":[36.820961,-1.290038],"eye_height_m":20,"look_height_m":10,"target_ids":["parliament"],"purpose":"Clock tower, chamber and portico in one view"},
+    {"id":"kicc_rooftop","name":"KICC rooftop, looking east","anchor_wgs84":[36.823361,-1.288738],"eye_height_m":117,"look_height_m":26,"target_ids":["treasury","coop_house","national_bank"],"purpose":"Compare with rooftop photographs of the Treasury, Co-operative and National Bank buildings"},
+    {"id":"uhuru_park_skyline","name":"Uhuru Park skyline","anchor_wgs84":[36.815151,-1.288243],"eye_height_m":26,"look_height_m":40,"target_ids":["nyayo_house","teleposta","kicc"],"purpose":"Park-to-CBD skyline"},
+    {"id":"haile_selassie_times","name":"Haile Selassie Avenue and Times Tower","anchor_wgs84":[36.825748,-1.291597],"eye_height_m":42,"look_height_m":52,"target_ids":["times_tower","cbk_pension"],"purpose":"Relative placement of Times Tower and CBK Pension Towers"},
+    {"id":"railway_forecourt","name":"Railway station forecourt","anchor_wgs84":[36.828084,-1.290559],"eye_height_m":16,"look_height_m":5,"target_ids":["nairobi_station"],"purpose":"Station gables and canopy"},
+    {"id":"moi_avenue_archives","name":"Moi Avenue and National Archives","anchor_wgs84":[36.825286,-1.285431],"eye_height_m":11,"look_height_m":7,"target_ids":["national_archives"],"purpose":"Colonnade and street life on Moi Avenue"},
+    {"id":"kenyatta_avenue_west","name":"Kenyatta Avenue West","anchor_wgs84":[36.817174,-1.285894],"eye_height_m":38,"look_height_m":36,"target_ids":["teleposta","nyayo_house","im_bank_tower"],"purpose":"Kenyatta Avenue street wall and western approach"},
+    {"id":"upper_hill_to_cbd","name":"Upper Hill to CBD","anchor_wgs84":[36.818021,-1.294212],"eye_height_m":120,"look_height_m":30,"target_ids":["kicc","times_tower"],"purpose":"The mapped centre seen from the Upper Hill side"}
   ]
 }

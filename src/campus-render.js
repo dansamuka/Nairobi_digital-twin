@@ -10,7 +10,7 @@ import { lightState } from './realism.js';
 const vertexShader = 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }';
 const halton = (i, b) => { let f = 1, r = 0; while (i > 0) { f /= b; r += f * (i % b); i = Math.floor(i / b); } return r; };
 
-export function createProgressiveRenderer({ renderer, scene, camera, sun, controls, onPresent = () => {}, minShadow = 150, overlay = null }) {
+export function createProgressiveRenderer({ renderer, scene, camera, sun, controls, onPresent = () => {}, minShadow = 150, maxShadow = 560, overlay = null }) {
   const gl = renderer.getContext();
   const floatOk = !!gl.getExtension('EXT_color_buffer_float');
   const halfOk = floatOk || !!gl.getExtension('EXT_color_buffer_half_float');
@@ -45,20 +45,21 @@ export function createProgressiveRenderer({ renderer, scene, camera, sun, contro
 
   const daylight = { direction: new THREE.Vector3(.3, .8, -.3), color: new THREE.Color(1, 1, 1), intensity: 3, sky: new THREE.Color(.75, .86, 1), skyIntensity: 1, fill: .34 };
   const direction = new THREE.Vector3(), tangent = new THREE.Vector3(), bitangent = new THREE.Vector3(), fitted = { x: Infinity, z: 0, size: 0 };
+  const reach = Math.max(720, maxShadow * 1.3); // the sun stands clear of the whole shadowed area
   let sample = 0, timer = 0, frame = 0, width = 1, height = 1, enabled = true, slow = 0, shown = 0, ready = false;
 
-  function aim(dir) { sun.position.copy(sun.target.position).addScaledVector(dir, 720); sun.updateMatrixWorld(); sun.target.updateMatrixWorld(); }
+  function aim(dir) { sun.position.copy(sun.target.position).addScaledVector(dir, reach); sun.updateMatrixWorld(); sun.target.updateMatrixWorld(); }
   // Fit shadow texels to the area being viewed: sharp at the fountain, broad overhead.
   function fit() {
-    const size = THREE.MathUtils.clamp(camera.position.distanceTo(controls.target) * 1.35, minShadow, 560), t = controls.target;
+    const size = THREE.MathUtils.clamp(camera.position.distanceTo(controls.target) * 1.35, minShadow, maxShadow), t = controls.target;
     if (Math.hypot(t.x - fitted.x, t.z - fitted.z) < size * .06 && Math.abs(size / fitted.size - 1) < .12) return;
     Object.assign(fitted, { x: t.x, z: t.z, size });
     sun.target.position.set(t.x, 0, t.z);
-    Object.assign(sun.shadow.camera, { left: -size, right: size, top: size, bottom: -size, near: 1, far: 1700 });
+    Object.assign(sun.shadow.camera, { left: -size, right: size, top: size, bottom: -size, near: 1, far: Math.max(1700, reach * 2.3) });
     sun.shadow.camera.updateProjectionMatrix(); renderer.shadowMap.needsUpdate = true;
   }
   function restore() {
-    lightState.indirect.value = 1; lightState.directSpecular.value = 1; lightState.night.value = 0; camera.clearViewOffset();
+    lightState.indirect.value = 1; lightState.directSpecular.value = 1; lightState.night.value = daylight.night || 0; camera.clearViewOffset();
     sun.color.copy(daylight.color); sun.intensity = daylight.intensity; aim(daylight.direction);
   }
   function drawOverlay() {
@@ -124,6 +125,8 @@ export function createProgressiveRenderer({ renderer, scene, camera, sun, contro
       if (halfOk) { ready = false; for (const t of [colour, still, previous, next]) t.setSize(width, height); }
     },
     setEnabled(value) { enabled = value; if (!value) { const was = sample > 0; stop(); restore(); if (was) renderer.shadowMap.needsUpdate = true; } },
+    /** Fewer passes for slower devices; multiples of three. */
+    setLimit(value) { limit = value; slow = 0; },
     get refining() { return sample > 0; }
   };
 }

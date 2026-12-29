@@ -2,9 +2,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import {buildTrees,vehicleGeometry,tagBuilding,facadeMaterial,enhance,createLeafTexture} from '../src/realism.js';
 import {parkingPlacements,insidePolygon,distanceToRoute,addCampusLife} from '../src/campus-life.js';
-import {spatialSnapshot,projectPoint,isRing,ringPoints} from '../src/campus-spatial.js';
-import {buildOsmLayers,buildFallbackContext} from '../src/osm.js';
-import {createProjection} from '../src/geo.js';
+import {spatialSnapshot,projectPoint} from '../src/campus-spatial.js';
 
 const lot=[{x:0,z:0},{x:60,z:0},{x:60,z:40},{x:0,z:40}],block=[{x:20,z:10},{x:35,z:10},{x:35,z:30},{x:20,z:30}],aisle={route:[{x:0,z:20},{x:60,z:20}],width:4};
 const parked=parkingPlacements([lot],[block],[aisle]);
@@ -25,10 +23,4 @@ const life=new THREE.Group(),counts=addCampusLife(life,{paths:[aisle],parking:[l
 const mat=new THREE.MeshStandardMaterial();let called=0;mat.onBeforeCompile=()=>called++;enhance(mat);enhance(mat,'weather');assert.equal(mat.userData.realism,'plain');
 const shader={uniforms:{},vertexShader:'#include <common>\n#include <project_vertex>',fragmentShader:'#include <common>'};mat.onBeforeCompile(shader);assert.equal(called,1);assert(shader.vertexShader.includes('vRW'));
 const tagged=tagBuilding(new THREE.BoxGeometry(1,1,1),42,9);assert.equal(tagged.attributes.aBld.getY(0),9);assert(facadeMaterial().defines.FACADE_ATTR==='');
-// City layers: hero sites are not duplicated and roads carry lane coordinates.
-const projection=createProjection({lat:-1.2797,lon:36.8165}),data={elements:spatialSnapshot.elements.map(e=>({...e,geometry:e.geometry?.map(([lon,lat])=>({lon,lat}))}))};
-const all=buildOsmLayers(data,projection),ring=spatialSnapshot.elements.find(e=>e.id===79418528&&isRing(e)),pts=ringPoints(ring),inside=pts.flatMap((a,i)=>pts.slice(i+1).map(b=>({x:(a.x+b.x)/2,z:(a.z+b.z)/2}))).find(q=>insidePolygon(q,pts));
-assert.equal(buildOsmLayers(data,projection,[inside]).stats.buildingCount,all.stats.buildingCount-1);
-const geo=all.roads.children[0].geometry;assert(geo.attributes.uv&&geo.attributes.aWidth&&geo.attributes.position.array.every(Number.isFinite));
-assert(buildFallbackContext(projection).stats.buildingCount>50);
-console.log(`OK: realism toolkit, parking, ${points.length} mapped trees, city facades and roads`);
+console.log(`OK: realism toolkit, parking, ${points.length} mapped trees`);

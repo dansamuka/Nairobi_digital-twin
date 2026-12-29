@@ -1,5 +1,7 @@
 # Implementation Status — v1.0
 
+> **Superseded for the CBD (December 2026).** The phased viewer and live map described here were replaced; see [CBD.md](CBD.md).
+
 ## Completed
 
 ### P0 — Ground truth
