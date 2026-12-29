@@ -1,18 +1,31 @@
-# Upper Hill, Westlands and Parklands
+# Districts around the centre
 
-The three districts are part of the Nairobi CBD tab. They share its coordinates (metres from KICC), renderer, traffic, people, search and inspector.
+Upper Hill, Westlands, Parklands and the northern corridor (Gigiri, Karura and Muthaiga; Runda; Ruaka and Two Rivers; Kiambu Road) are part of the Nairobi CBD tab. They share its coordinates (metres from KICC), renderer, traffic, people, search and inspector.
 
 ## Map data
 
-`scripts/build-districts.py` turns one OpenStreetMap download (Overpass API, 29 December 2026) into `data/district-*.json`. Pass it the download's path. It leaves out everything the CBD and campus already draw. The published site loads these files itself and needs no outside map service.
+`scripts/build-districts.py` turns two OpenStreetMap downloads (Overpass API, 29 and 22 December 2026) into `data/district-*.json`. Run it once with the first download, then with the second and the word `north`. It leaves out everything the CBD and campus already draw. The published site loads these files itself and needs no outside map service.
 
-| District | Buildings and parts | Published height | Height tag | From storeys | Open canopies | Estimated height | Road sections | Mapped trees | Illustrative trees |
-|---|---|---|---|---|---|---|---|---|---|
-| Upper Hill | 2,326 | 1 | 41 | 111 | 13 | 2160 | 1,138 | 102 | 5,743 |
-| Westlands | 4,531 | 1 | 27 | 164 | 6 | 4333 | 1,343 | 57 | 6,500 |
-| Parklands | 5,082 | 0 | 5 | 120 | 13 | 4944 | 1,543 | 2 | 7,251 |
+| District | Buildings and parts | Published height | Height tag | From storeys | Open canopies | Estimated height | Invented | Road sections | Mapped trees | Illustrative trees |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Upper Hill | 2,326 | 1 | 41 | 111 | 13 | 2160 | 0 | 1,138 | 102 | 5,743 |
+| Westlands | 4,531 | 1 | 27 | 164 | 6 | 4333 | 0 | 1,343 | 57 | 6,500 |
+| Parklands | 5,082 | 0 | 5 | 120 | 13 | 4944 | 0 | 1,543 | 2 | 7,251 |
+| Gigiri, Karura & Muthaiga | 3,145 | 0 | 1 | 59 | 31 | 3050 | 4 | 645 | 121 | 6,193 |
+| Runda | 6,012 | 0 | 0 | 1 | 13 | 5344 | 654 | 900 | 0 | 11,975 |
+| Ruaka & Two Rivers | 2,861 | 0 | 0 | 9 | 1 | 1637 | 1214 | 495 | 0 | 5,212 |
+| Kiambu Road | 2,893 | 0 | 0 | 5 | 0 | 1532 | 1356 | 570 | 0 | 4,517 |
 
-Most heights are estimates from use, plot size and mapped neighbours, and the inspector says so for each building. No estimate exceeds 70 m. The builder found 429 overlapping pairs among the downloaded outlines and trimmed, stacked or dropped outlines until none remained. It cuts or narrows roads where they would cross a wall.
+Most heights are estimates from use, plot size and mapped neighbours, and the inspector says so for each building. No estimate exceeds 70 m. The builder found 433 overlapping pairs among the downloaded outlines and trimmed, stacked or dropped outlines until none remained. It cuts or narrows roads where they would cross a wall.
+
+## The northern corridor
+
+It follows Limuru Road and Kiambu Road, with the first rows of buildings outside them, from Muthaiga to just beyond the Northern Bypass.
+
+- **Invented buildings.** OpenStreetMap has the streets of Ruaka town, Thindigua and some estates near Kiambu Road, but few of their buildings. Esri World Imagery shows these places are built up, so invented buildings fill them along the mapped streets. The zones were traced by eye. Each one says "Illustrative building" when selected. Remove the `ZONES` block in the builder to leave them out. Huruma Village is a single mapped outline round an estate; small invented homes fill it.
+- **Mamlaka Hill Chapel** is the same model as in its own tab, on the same rising ground (`src/mhc-in-city.js`, `src/mhc-site.js`). Its tab still has the interior and the Sunday service.
+- **Forests.** Karura, Sigiria and the mapped woods are planted when a district loads. Tree positions are illustrative.
+- **Embassies, the UN offices and private homes** are plain map outlines without added detail.
 
 ## Landmarks
 
@@ -62,6 +75,19 @@ Outlines are mapped. Photographs were used for reference only and are not copied
 | Riya Residence | Parklands | 1318103922 | About 66 m · from 19 storeys | Illustrative façade | none used |
 | Jumeirah Heights | Parklands | 1306852087 | About 59 m · from 17 storeys | Illustrative façade | none used |
 | Hilal Residency | Parklands | 1318131051 | About 62 m · from 18 storeys | Illustrative façade | none used |
+| Village Market | Gigiri, Karura & Muthaiga | 785864429, 785864430, 785864431, 238006646 | About 38 m · from 11 storeys | Illustrative façade. Unnamed outlines; identified by position | none used |
+| Tribe Hotel | Gigiri, Karura & Muthaiga | 1322366858 | About 7 m · estimated from use, plot size and neighbours | Illustrative façade | none used |
+| Eaton Place | Gigiri, Karura & Muthaiga | 1013847692 | About 14 m · estimated from use, plot size and neighbours | Illustrative façade | none used |
+| Elysian Resort | Runda | 774541117 | About 7 m · estimated from use, plot size and neighbours | Illustrative façade | none used |
+| Two Rivers Mall | Ruaka & Two Rivers | 963923390 | About 21 m · estimated from use, plot size and neighbours | Illustrative façade | [photograph](https://commons.wikimedia.org/wiki/File:Two_rivers_mall_-_Nairobi,_Tourism_in_Kenya_(44119).jpg) |
+| Rosslyn Riviera Mall | Ruaka & Two Rivers | 554670292 | About 14 m · estimated from use, plot size and neighbours | Illustrative façade | none used |
+| Elizaphan Plaza | Ruaka & Two Rivers | 1320122654 | About 42 m · from 12 storeys | Illustrative façade | none used |
+| Ruaka Square | Ruaka & Two Rivers | 1307989693 | About 21 m · from 6 storeys | Illustrative façade | none used |
+| Ciata Mall | Kiambu Road | 551713580 | About 14 m · estimated from use, plot size and neighbours | Illustrative façade | none used |
+| AAR Hospital | Kiambu Road | 1074442834 | About 14 m · estimated from use, plot size and neighbours | Illustrative façade | none used |
+| Our Lady of the Rosary Catholic Church | Kiambu Road | 239164593 | About 15 m · from 4 storeys | Illustrative façade | none used |
+| Evergreen Centre | Kiambu Road | 226609160 | About 14 m · estimated from use, plot size and neighbours | Illustrative façade | none used |
+| Coral Bells | Kiambu Road | 1126501902 | About 28 m · from 8 storeys | Illustrative façade | none used |
 
 Published heights come from Wikipedia's list of tallest buildings in Nairobi and building articles.
 
@@ -71,11 +97,11 @@ Simple shapes used to stand for four Upper Hill towers. Mapped models of Britam 
 
 ## Limits
 
-- The ground is flat. Real Upper Hill stands above the city, and Westlands and Parklands are cut by river valleys.
+- The ground is flat. Real Upper Hill stands above the city, and the northern districts are cut by river valleys. The only rise is the chapel's own terrace.
 - Road bridges other than the Expressway run at street level.
 - Pitched roofs, windows, shopfronts, kerbs, lamps, garden trees, vehicles and people are illustrative.
 - State House, embassies and similar sites are drawn only from their public map outlines.
 
 ## Loading
 
-On a computer the districts load one after another once the centre is ready. On touch devices each one loads when chosen or approached. Small street details and trees are left out for distant districts, and their traffic pauses.
+On a computer Upper Hill, Westlands and Parklands load one after another once the centre is ready. The four northern districts load when chosen, searched for or approached. On touch devices each one loads when chosen or approached. Small street details and trees are left out for distant districts, and their traffic pauses.
