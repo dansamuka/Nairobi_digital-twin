@@ -125,9 +125,10 @@ class Loop {
   at(s) { s = ((s % this.length) + this.length) % this.length; let i = 1; while (this.cum[i] < s) i++; const a = this.points[i - 1], b = this.points[i], k = (s - this.cum[i - 1]) / (this.cum[i] - this.cum[i - 1] || 1); return { x: a.x + (b.x - a.x) * k, z: a.z + (b.z - a.z) * k }; }
 }
 
-export function createService({ few = false } = {}) {
-  const group = new THREE.Group(), random = seededRandom(2016), r = rects.auditorium, p = rects.portico, axis = toLocal(r, p).x, q = { ...toWorld(r, axis, 0), ex: r.ez, ez: -r.ex, angle: Math.atan2(r.ex, r.ez) }; group.name = 'service';
-  const FLOOR = TERRACE + hallLayout.floor, stage = toWorld(q, 9, 0), uniforms = { t: { value: 0 }, hall: { value: new THREE.Vector4(r.x, r.z, r.ex, r.ez) }, sunDir: { value: new THREE.Vector3(0, 1, 0) }, sunColor: { value: new THREE.Color(3, 3, 3) }, sky: { value: new THREE.Color(1, 1, 1) }, floorGlow: { value: new THREE.Color(.5, .42, .3) }, stageLight: { value: new THREE.Vector4(stage.x, FLOOR, stage.z, 0) } };
+/** `at` places the service away from the origin; the light in the hall follows it. */
+export function createService({ few = false, at: place = { x: 0, z: 0 } } = {}) {
+  const group = new THREE.Group(), random = seededRandom(2016), r = rects.auditorium, p = rects.portico, axis = toLocal(r, p).x, q = { ...toWorld(r, axis, 0), ex: r.ez, ez: -r.ex, angle: Math.atan2(r.ex, r.ez) }; group.name = 'service'; group.position.set(place.x, 0, place.z);
+  const FLOOR = TERRACE + hallLayout.floor, stage = toWorld(q, 9, 0), uniforms = { t: { value: 0 }, hall: { value: new THREE.Vector4(r.x + place.x, r.z + place.z, r.ex, r.ez) }, sunDir: { value: new THREE.Vector3(0, 1, 0) }, sunColor: { value: new THREE.Color(3, 3, 3) }, sky: { value: new THREE.Color(1, 1, 1) }, floorGlow: { value: new THREE.Color(.5, .42, .3) }, stageLight: { value: new THREE.Vector4(stage.x + place.x, FLOOR, stage.z + place.z, 0) } };
   const material = new THREE.ShaderMaterial({ uniforms, vertexShader, fragmentShader, side: THREE.DoubleSide }), crowd = new THREE.Group(), cast = new THREE.Group(); group.add(crowd, cast);
   const looks = (extra = {}) => ({ skin: wide(skins, random), hair: wide(hairs, random), top: wide(cloth, random), bottom: wide(darks, random), arm: [.05, .25, .05, .25], k: .93 + random() * .12, ...extra }), print = () => random() < .74 ? 0 : 1 + Math.floor(random() * 3);
   const facing = (fx, fz) => Math.atan2(q.ex * fx - q.ez * fz, q.ez * fx + q.ex * fz);
@@ -184,7 +185,7 @@ export function createService({ few = false } = {}) {
   return {
     group, walkers, loops, casts: all, counts: { congregation: kinds.reduce((s, k) => s + k.people.length, 0), team: line.length, band: 4, ushers: usherA.people.length + usherB.people.length, walkers: walkers.length }, update,
     /** Skip the crowd when the roof hides it, and everyone from far away. */
-    watch(camera) { const d = Math.hypot(camera.position.x - r.x, camera.position.z - r.z); near = group.visible = d < 190; crowd.visible = d < 75 && camera.position.y < TERRACE + 7.5; },
+    watch(camera) { const d = Math.hypot(camera.position.x - r.x - place.x, camera.position.z - r.z - place.z); near = group.visible = d < 190; crowd.visible = d < 75 && camera.position.y < TERRACE + 7.5; },
     setLighting({ direction, color, intensity, sky, fill }) { uniforms.sunDir.value.copy(direction); uniforms.sunColor.value.set(color).multiplyScalar(intensity); uniforms.sky.value.setRGB(...sky).multiplyScalar(fill); uniforms.floorGlow.value.set(0x8c7a5c).multiplyScalar(fill); }
   };
 }
