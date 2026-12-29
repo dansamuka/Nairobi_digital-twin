@@ -75,11 +75,13 @@ Outlines are mapped. Photographs were used for reference only and are not copied
 | Riya Residence | Parklands | 1318103922 | About 66 m · from 19 storeys | Illustrative façade | none used |
 | Jumeirah Heights | Parklands | 1306852087 | About 59 m · from 17 storeys | Illustrative façade | none used |
 | Hilal Residency | Parklands | 1318131051 | About 62 m · from 18 storeys | Illustrative façade | none used |
-| Village Market | Gigiri, Karura & Muthaiga | 785864429, 785864430, 785864431, 238006646 | About 38 m · from 11 storeys | Illustrative façade. Unnamed outlines; identified by position | none used |
+| Village Market | Gigiri, Karura & Muthaiga | 785864429, 785864430, 785864431, 238006646, 78307036, 78307042, 246663019, 246663020 | About 38 m for the hotel · from 11 storeys; other roofs about 10–15 m · estimated from photographs | Read from photographs, see below. Unnamed outlines; matched to the site on the map | see below |
 | Tribe Hotel | Gigiri, Karura & Muthaiga | 1322366858 | About 7 m · estimated from use, plot size and neighbours | Illustrative façade | none used |
 | Eaton Place | Gigiri, Karura & Muthaiga | 1013847692 | About 14 m · estimated from use, plot size and neighbours | Illustrative façade | none used |
 | Elysian Resort | Runda | 774541117 | About 7 m · estimated from use, plot size and neighbours | Illustrative façade | none used |
-| Two Rivers Mall | Ruaka & Two Rivers | 963923390 | About 21 m · estimated from use, plot size and neighbours | Illustrative façade | [photograph](https://commons.wikimedia.org/wiki/File:Two_rivers_mall_-_Nairobi,_Tourism_in_Kenya_(44119).jpg) |
+| Two Rivers Mall | Ruaka & Two Rivers | 963923390 | Roof about 20 m, towers about 50 m · estimated from photographs | Read from photographs, see below | [photograph](https://commons.wikimedia.org/wiki/File:Two_rivers_mall_-_Nairobi,_Tourism_in_Kenya_(44119).jpg) |
+| Holiday Inn Nairobi Two Rivers Mall | Ruaka & Two Rivers | 963923394 | About 21 m · six storeys counted in photographs | Simplified | see below |
+| Eye of Kenya Ferris wheel | Ruaka & Two Rivers | not mapped | 60 m high, 55 m across · published | Read from photographs, see below | see below |
 | Rosslyn Riviera Mall | Ruaka & Two Rivers | 554670292 | About 14 m · estimated from use, plot size and neighbours | Illustrative façade | none used |
 | Elizaphan Plaza | Ruaka & Two Rivers | 1320122654 | About 42 m · from 12 storeys | Illustrative façade | none used |
 | Ruaka Square | Ruaka & Two Rivers | 1307989693 | About 21 m · from 6 storeys | Illustrative façade | none used |
@@ -90,6 +92,26 @@ Outlines are mapped. Photographs were used for reference only and are not copied
 | Coral Bells | Kiambu Road | 1126501902 | About 28 m · from 8 storeys | Illustrative façade | none used |
 
 Published heights come from Wikipedia's list of tallest buildings in Nairobi and building articles.
+
+## Two Rivers and Village Market
+
+Both were audited in December 2026 against photographs, published descriptions and the map. No photograph or traced imagery is stored here.
+
+| | Found in the earlier model | Now |
+|---|---|---|
+| Two Rivers Mall | White box with generic dark bands; one flat roof at 21 m | Brown walls, open parking decks along Two Rivers Road, five glazed terrace levels over the lake between two white fins, painted waves on the car park side, folded pale canopies, solar carports, roof parking, two towers, the entrance dome |
+| Eye of Kenya | Missing | 40 cabins that hang level, one turn in 7 minutes, lit after dark, with boarding deck, gatehouse, small rides and kart track |
+| Village Market | Four of its eight buildings, as plain cream blocks | All eight: the tile-roofed market of 1995, the pierced stone screen on Limuru Road, the balconied court with its water channel, the Trademark Hotel |
+
+What is known and what is judged:
+
+- **Published:** wheel height, diameter, cabins and ride time ([Coasterpedia](https://coasterpedia.net/wiki/Eye_of_Kenya)); the mall's architects and opening year ([Wikipedia](https://en.wikipedia.org/wiki/Two_Rivers_Mall)); the hotel's storeys (OpenStreetMap).
+- **Mapped:** all building outlines, roads, paths, the lake and ponds.
+- **Solved from a photograph:** the wheel's place and direction. An aerial photograph was matched to mapped roads and buildings; the result fell 6 m from a mapped path loop of the size of a boarding deck, and the wheel stands on that loop. Good to about 10 m.
+- **Judged by eye:** tower footprints and heights, roof canopies, the number and place of openings in the stone screen, dormers, kiosks, rides and the kart track's line.
+- **Left out:** shop names and logos, interiors, the ramps' real levels (the ground is flat here), and slopes.
+
+The turning part of the wheel is drawn with the traffic (`src/eye-of-kenya.js`), so **Movement** stops it; an unseen ring casts its shadow in the still view.
 
 ## Changes to the earlier skyline
 

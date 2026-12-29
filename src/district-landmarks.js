@@ -3,6 +3,8 @@
 // and crowns are read from the photographs named here, or assumed where none is named.
 import {CityModel,kit} from './cbd-landmarks.js';
 import {addTurbine} from './district-turbine.js';
+import {twoRivers,riversHotel,mallSolids} from './two-rivers.js';
+import {villageMarket,marketWays,courts} from './village-market.js';
 const {mix,far,sides,middle,shrink,strip,v3,frustum,lid,hip,grid,punched,railing,tight,circle}=kit;
 
 /** One mapped volume as a gridded slab: wall panels, windows, fins and a parapet. */
@@ -138,7 +140,7 @@ export const districtLandmarks={
     L('hilal_residency','Hilal Residency','Hilal Residency',[1318131051],stack(white),'Apartment tower with balconies.',{use:'Apartments'})
   ],
   gigiri:[
-    L('village_market','Village Market','Village Market',[785864429,785864430,785864431,238006646],(m,V)=>{for(const v of V)(v.height>30?stack(tan):mall('cream','timber','tile'))(m,[v]);},'Low shopping courts beside Limuru Road with a taller hotel and office block.',{use:'Shopping centre and hotel',identity:'Unnamed outlines; identified by position'}),
+    L('village_market','Village Market','Village Market',marketWays,villageMarket,'A 1995 market of white walls under stepped clay-tile roofs with dormers, kiosks and a rockery waterfall; a later wing with a pierced sandstone screen towards Limuru Road; an open court with white balconies and a water channel; and the eleven-storey Trademark Hotel of 2018, light grey with square blue windows.',{use:'Shopping centre and hotel',seen:true,clear:courts,note:'About 38 m for the hotel · from mapped storeys; other roofs about 10 to 15 m · estimated from photographs',identity:'Unnamed outlines; matched to the Village Market site on the map'}),
     L('tribe_hotel','Tribe Hotel','Tribe Hotel',[1322366858],stack({...dark,key:'sandDark'}),'Hotel beside Village Market.',{use:'Hotel'}),
     L('eaton_place','Eaton Place','Eaton Place',[1013847692],stack(glass),'Office block on United Nations Crescent.',{use:'Offices'})
   ],
@@ -146,7 +148,8 @@ export const districtLandmarks={
     L('elysian_resort','Elysian Resort','Elysian Resort',[774541117],stack(cream),'Low resort building.',{use:'Hotel'})
   ],
   ruaka:[
-    L('two_rivers','Two Rivers Mall','Two Rivers Mall',[963923390],mall('pure','bronze','flat'),'White walls with broad dark bands between open terraces.',{use:'Shopping mall',photo:C('Two rivers mall - Nairobi, Tourism in Kenya (44119).jpg')}),
+    L('two_rivers','Two Rivers Mall','Two Rivers Mall',[963923390],twoRivers,'Boogertman + Partners, opened 2017. Brown walls with open parking decks along Two Rivers Road, five tiers of glazed terraces curving over the lake between white fins, painted waves on the car park side, solar canopies on the roof and a tower at each end.',{use:'Shopping mall, offices and hotel',seen:true,solids:mallSolids,height:52,note:'Mall roof about 20 m, towers about 50 m · estimated from photographs',photo:C('Two rivers mall - Nairobi, Tourism in Kenya (44119).jpg')}),
+    L('two_rivers_hotel','Holiday Inn Nairobi Two Rivers Mall','Holiday Inn Two Rivers',[963923394],riversHotel,'Six storeys of white and grey round a court, with one red bay.',{use:'Hotel',seen:true}),
     L('rosslyn_riviera','Rosslyn Riviera Mall','Rosslyn Riviera',[554670292],mall('cream','greyWall','flat'),'Shopping mall beside Limuru Road.',{use:'Shopping mall'}),
     L('elizaphan_plaza','Elizaphan Plaza','Elizaphan Plaza',[1320122654],stack(white),'Twelve-storey block in Ruaka town.',{use:'Not recorded'}),
     L('ruaka_square','Ruaka Square','Ruaka Square',[1307989693],stack(glass),'Commercial block in Ruaka town.',{use:'Shops and offices'})
@@ -161,6 +164,8 @@ export const districtLandmarks={
 };
 /** The chapel stands on its own detailed model; see mhc-in-city.js. */
 const chapel={id:'mhc-auditorium',name:'Mamlaka Hill Chapel, Ruaka',short:'Mamlaka Hill Chapel',district:'ruaka',area:'Ruaka & Two Rivers'};
+/** The Two Rivers wheel is drawn with the moving things; see eye-of-kenya.js. */
+const wheel={id:'eye_of_kenya',name:'Eye of Kenya Ferris wheel',short:'Eye of Kenya',district:'ruaka',area:'Ruaka & Two Rivers'};
 /** Draw one landmark from its mapped volumes. */
 export function addDistrictLandmark(parent,lm,volumes,neighbours,surfaces){
   const model=new CityModel(volumes[0].points,lm.height||Math.max(...volumes.map(v=>v.height)),surfaces,3100+lm.ways[0]%997,neighbours);
@@ -168,4 +173,4 @@ export function addDistrictLandmark(parent,lm,volumes,neighbours,surfaces){
 }
 
 /** Every modelled building of the districts, for search before a district has loaded. */
-export const districtPlaces=[chapel,...Object.entries(districtLandmarks).flatMap(([district,list])=>list.map(({id,name,short})=>({id,name,short,district,area:{'upper-hill':'Upper Hill',westlands:'Westlands',parklands:'Parklands',gigiri:'Gigiri, Karura & Muthaiga',runda:'Runda',ruaka:'Ruaka & Two Rivers','kiambu-road':'Kiambu Road'}[district]})))];
+export const districtPlaces=[chapel,wheel,...Object.entries(districtLandmarks).flatMap(([district,list])=>list.map(({id,name,short})=>({id,name,short,district,area:{'upper-hill':'Upper Hill',westlands:'Westlands',parklands:'Parklands',gigiri:'Gigiri, Karura & Muthaiga',runda:'Runda',ruaka:'Ruaka & Two Rivers','kiambu-road':'Kiambu Road'}[district]})))];

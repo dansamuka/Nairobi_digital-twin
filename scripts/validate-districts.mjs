@@ -59,5 +59,11 @@ for(const {info,d} of data){
   assert.equal(districtLife(d,built,0,{}).length,0);
   if(built.deck){assert.equal(built.deck.level({x:9e4,z:9e4},null),null);for(const r of expressRoads(d.raised))for(const p of r.route)assert(built.deck.level(p,null)<9.6);}
 }
+// The Eye of Kenya: published size, clear of buildings, one turn in seven minutes with upright cabins.
+{const {createWheel,wheel,wheelBase,parkGround}=await import('../src/eye-of-kenya.js'),w=createWheel();w.group.updateMatrixWorld(true);const box=new THREE.Box3().setFromObject(w.group);
+  assert(Math.abs(box.max.y-wheel.height)<1.6&&box.min.y>2,`Wheel spans ${box.min.y.toFixed(1)} to ${box.max.y.toFixed(1)} m`);
+  assert(wheelBase.every(p=>!near(p).some(s=>inside(p,s.points)))&&parkGround.length===2,'Wheel stands in a building');
+  const cabins=w.group.children.filter(o=>o.isInstancedMesh);assert(cabins.every(o=>o.count===40));const a=w.angle,m=new THREE.Matrix4(),q=new THREE.Quaternion(),e=new THREE.Euler();for(let i=0;i<4200;i++)w.update(.1);
+  assert(Math.abs(w.angle-a)<1e-6||Math.abs(Math.abs(w.angle-a)-Math.PI*2)<1e-6,'One turn in seven minutes');w.update(37);cabins[0].getMatrixAt(9,m);q.setFromRotationMatrix(m);e.setFromQuaternion(q);assert(Math.abs(e.x)+Math.abs(e.z)<1e-6,'Cabins hang level');w.dispose();}
 assert(inWall/total<.002,`${inWall} of ${total} carriageway samples lie inside a building`);
 console.log(`OK: ${all.length} district buildings without overlaps (${samples} samples, centre and campus included), ${models} landmark models on their outlines, published heights met, streets clear (${inWall}/${total}), ${vehicles} vehicles and ${people} people`);

@@ -80,7 +80,7 @@ function ground(group,d,surfaces){
  */
 export async function buildDistrict(d,{layers,surfaces,register,entry,label,name}){
   const groups={};for(const k of ['landscape','buildings','roads','express','foliage']){groups[k]=new THREE.Group();groups[k].name=name+' · '+k;layers[k].add(groups[k]);}
-  const site=d.id==='ruaka'?await import('./mhc-in-city.js'):null;if(site)site.adoptSite(d);if(site)for(const b of d.context)b.up=Math.min(...b.points.map(p=>site.siteHeight(p)));
+  const site=d.id==='ruaka'?await import('./mhc-in-city.js'):null,park=site?await import('./eye-of-kenya.js'):null;if(site)site.adoptSite(d);if(site)for(const b of d.context)b.up=Math.min(...b.points.map(p=>site.siteHeight(p)));
   ground(groups.landscape,d,surfaces);const houses=shells(groups.buildings,d.context,surfaces);
   // Buildings beside the chapel stand on its rising ground.
   for(const b of d.context)register('osm-'+(b.parent||b.id),b.points,(b.up||0)+(b.roof?b.height-.3:b.base),(b.up||0)+b.height+(b.roof?.3:0),b);
@@ -88,20 +88,22 @@ export async function buildDistrict(d,{layers,surfaces,register,entry,label,name
   const all=d.buildings.map(b=>({b,box:bounds(b.points)}));
   for(const lm of d.landmarks){
     const top=Math.max(...lm.volumes.map(v=>v.height)),box=bounds(lm.volumes.flatMap(v=>v.points)),near=all.filter(o=>!lm.volumes.includes(o.b)&&!o.b.roof&&o.b.height>top*.55&&o.box[0]<box[1]+5&&o.box[1]>box[0]-5&&o.box[2]<box[3]+5&&o.box[3]>box[2]-5).map(o=>o.b.points);
-    addDistrictLandmark(groups.buildings,lm,lm.volumes,near,surfaces);for(const v of lm.volumes)register(lm.id,v.points,v.base,v.height);
+    addDistrictLandmark(groups.buildings,lm,lm.volumes,near,surfaces);for(const v of lm.volumes)register(lm.id,v.points,v.base,v.height);for(const v of lm.solids||[])register(lm.id,v.points,v.y0,v.y1);
     const c={x:(box[0]+box[1])/2,z:(box[2]+box[3])/2},h=lm.height||Math.max(...lm.volumes.map(v=>v.height));entry(lm,c,h,lm.id,Math.max(box[1]-box[0],box[3]-box[2]));label(lm.short,c.x,h+7,c.z,lm.id,h>90?Infinity:1300);await pause();
   }
   const seen=new Set();for(const b of [...d.context].sort((a,c)=>c.height-a.height)){if(!b.name||seen.has(b.name))continue;seen.add(b.name);const id='osm-'+(b.parent||b.id),box=bounds(b.points),c={x:(box[0]+box[1])/2,z:(box[2]+box[3])/2};entry(b,c,b.height,id,Math.max(box[1]-box[0],box[3]-box[2]));label(b.name,c.x,b.height+3,c.z,id,b.height>45?900:330);}
   await pause();
-  const obstacles=createObstacles([...d.buildings.filter(b=>!b.roof&&b.base<4).map(b=>b.points),...(site?.siteSolids||[])]),plan=await inSteps(streetPlanSteps(d,obstacles));await pause();
+  const obstacles=createObstacles([...d.buildings.filter(b=>!b.roof&&b.base<4).map(b=>b.points),...(site?.siteSolids||[]),...(park?[park.wheelBase]:[])]),plan=await inSteps(streetPlanSteps(d,obstacles));await pause();
   const road=addStreets(groups.roads,plan,surfaces,d.crossings.map(p=>({...p,tags:{}}))).road;await pause();
   const deck=d.raised.length?addElevated(groups.express,d.raised,d.roads,obstacles,surfaces):null,lamps=addLamps(groups.roads,plan,obstacles);await pause();
   addFrontages(groups.buildings,d.context.filter(b=>(b.height>8||b.name)&&!(b.up>.05)),plan);await pause();
-  plantTrees(groups.foliage,[...d.trees,...d.planted].filter(p=>!obstacles.hit(p)&&!plan.covered(p)),911);await pause();
-  const woods=d.greens.filter(g=>g.kind==='wood');if(d.places.length&&woods.length){const pools=d.waters.map(w=>w.points);plantTrees(groups.foliage,await inSteps(forest(woods,p=>!obstacles.hit(p)&&!plan.covered(p)&&!pools.some(w=>inside(p,w))&&!site?.siteClear(p))),77,{forest:true});await pause();}
-  if(site)await site.addMhc({groups,surfaces,register,entry,label,pause,blocked:p=>obstacles.hit(p)||plan.covered(p)});
+  const bare=[...(park?.parkGround||[]),...d.landmarks.flatMap(l=>l.clear||[])];
+  plantTrees(groups.foliage,[...d.trees,...d.planted].filter(p=>!obstacles.hit(p)&&!plan.covered(p)&&!bare.some(r=>inside(p,r))),911);await pause();
+  const woods=d.greens.filter(g=>g.kind==='wood');if(d.places.length&&woods.length){const pools=d.waters.map(w=>w.points);plantTrees(groups.foliage,await inSteps(forest(woods,p=>!obstacles.hit(p)&&!plan.covered(p)&&!pools.some(w=>inside(p,w))&&!site?.siteClear(p)&&!bare.some(r=>inside(p,r)))),77,{forest:true});await pause();}
+  if(park){park.addRidePark({groups,surfaces,register,entry,label});await pause();}
+  if(site)await site.addMhc({groups,surfaces,register,entry,label,pause,blocked:p=>obstacles.hit(p)||plan.covered(p)||park.parkGround.some(r=>inside(p,r))});
   const names=new Map();for(const r of d.roads){if(!r.name)continue;const L=r.route.slice(1).reduce((s,p,i)=>s+Math.hypot(p.x-r.route[i].x,p.z-r.route[i].z),0),o=names.get(r.name);if(!o||o.L<L)names.set(r.name,{L,mid:r.route[Math.floor(r.route.length/2)],big:/trunk|primary|secondary|tertiary/.test(r.e.tags.highway)});}
-  return {site,groups,plan,obstacles,deck,lamps,road,houses,names};
+  return {site,park,groups,plan,obstacles,deck,lamps,road,houses,names};
 }
 /** Vehicles and people for one district, at a share of the full activity. */
 export function districtLife(d,built,share,{camera,coarse}){
