@@ -4,7 +4,7 @@ A source-auditable, real-time 3D reconstruction of Nairobi CBD and its near skyl
 
 ## Status
 
-Three areas share one renderer, controls, traffic and people: **Nairobi CBD**, **UoN Main Campus** and **Mamlaka Hill Chapel, Ruaka**. All maps are pinned, so the published site needs no outside map service. The CBD tab also covers **Upper Hill**, **Westlands** and **Parklands**. The CBD audit, sources and limits are in [`docs/CBD.md`](docs/CBD.md); the districts are in [`docs/DISTRICTS.md`](docs/DISTRICTS.md).
+Three areas share one renderer, controls, traffic and people: **Nairobi CBD**, **UoN Main Campus** and **Mamlaka Hill Chapel, Ruaka**. All maps are pinned, so the published site needs no outside map service. The CBD tab also covers **Upper Hill**, **Westlands**, **Parklands** and the northern corridor between Limuru Road and Kiambu Road up to the Northern Bypass, with **Runda** and **Ruaka**. The CBD audit, sources and limits are in [`docs/CBD.md`](docs/CBD.md); the districts are in [`docs/DISTRICTS.md`](docs/DISTRICTS.md).
 
 ## Run
 
@@ -35,7 +35,7 @@ npm run build
 ## Viewer controls
 
 - **Places, Viewpoints, Tour** — fly to a landmark or a fixed view, or cycle through them.
-- **Layers** — labels, roads, Expressway, below-grade paths, trees, vehicles and people, movement, and the three outer districts.
+- **Layers** — labels, roads, Expressway, below-grade paths, trees, vehicles and people, movement, and the outer districts.
 - **Lighting** — time of day (0–24 h), weather, traffic density and picture quality in the CBD.
 - **Inspector** — click any building for its map source and how its height was obtained.
 - **Explore interior** — KICC in the CBD; the Towers, Civil wing and library on the campus.

@@ -6,27 +6,17 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { polygon, ribbonGeometries, addMergedRoads } from './view-geometry.js';
 import { roadDetails, roundRoute, strip, kerbStrip, cornerSurface, mapUV } from './junctions.js';
 import { createCampusMaterials } from './campus-visuals.js';
-import { createSkyKit, enhance, enhanceTree, facadeMaterial, tagBuilding, wallColor, buildingSeed, buildTrees, buildShrubs, seededRandom } from './realism.js';
+import { createSkyKit, enhance, enhanceTree, facadeMaterial, tagBuilding, wallColor, buildingSeed, buildTrees, seededRandom } from './realism.js';
 import { createProgressiveRenderer } from './campus-render.js';
-import { addCampusLife, addTurf, insidePolygon, distanceToRoute } from './campus-life.js';
+import { addCampusLife, insidePolygon, distanceToRoute } from './campus-life.js';
 import { createTrafficLayer } from './campus-traffic.js';
 import { polygonAreaXZ, centroidXZ } from './geo.js';
-import { buildCompound, createMhcMaterials, addPalms, palmMaterial } from './mhc-buildings.js';
+import { buildCompound, createMhcMaterials } from './mhc-buildings.js';
+import { addSiteGrounds, addSitePlanting, addBays, scatter } from './mhc-site.js';
 import { createService } from './mhc-people.js';
 import { TERRACE, height, walkHeight, drape } from './mhc-terrain.js';
-import { osmSnapshot, siteLayout, polygons, lines, points, rects, rectCorners, toWorld, toLocal, landmarks, presets, unproject, replacedWays, MALL_WAY, contextHeight, roadSpec, drivenRoads, near, wayPoints, isRing } from './mhc-data.js';
+import { osmSnapshot, siteLayout, polygons, lines, rects, rectCorners, toWorld, landmarks, presets, unproject, replacedWays, MALL_WAY, contextHeight, roadSpec, drivenRoads, near, wayPoints, isRing } from './mhc-data.js';
 
-/** Evenly spaced positions along a line, with repeatable jitter. */
-function along(route, step, jitter, random) {
-  const out = []; let next = step / 2, run = 0;
-  for (let i = 1; i < route.length; i++) { const a = route[i - 1], b = route[i], len = Math.hypot(b.x - a.x, b.z - a.z); while (next < run + len) { const t = (next - run) / len; out.push({ x: a.x + (b.x - a.x) * t + (random() - .5) * jitter, z: a.z + (b.z - a.z) * t + (random() - .5) * jitter }); next += step * (.8 + random() * .4); } run += len; }
-  return out;
-}
-function scatter(area, spacing, random, keep = () => true) {
-  const xs = area.map(p => p.x), zs = area.map(p => p.z), out = [];
-  for (let x = Math.min(...xs); x < Math.max(...xs); x += spacing) for (let z = Math.min(...zs); z < Math.max(...zs); z += spacing) { const p = { x: x + (random() - .5) * spacing, z: z + (random() - .5) * spacing }; if (insidePolygon(p, area) && keep(p)) out.push(p); }
-  return out;
-}
 
 export function createMhc(host) {
   host.innerHTML = `<div class="app-shell campus-shell">
@@ -77,17 +67,12 @@ export function createMhc(host) {
     const kind = ['park', 'pitch'].includes(t.leisure) || ['grass', 'village_green'].includes(t.landuse) || t.natural === 'wood' ? wild : t.amenity === 'parking' ? tar : t.natural === 'water' ? pond : null;
     if (!kind) continue; layer(new THREE.Mesh(polygon(pts, 0), kind), kind === wild ? -36 : -34, kind === wild ? -.02 : 0); green++;
   }
-  for (const k of ['motorYard', 'motorYard2', 'mallLot']) layer(new THREE.Mesh(polygon(polygons[k], 0), surfaces.base('asphalt', { color: k === 'mallLot' ? 0xd8d0c4 : 0xffffff })), -30, .03);
+  addSiteGrounds(layer, surfaces, lawn);
   // Red-soil shoulders beside the bypass and the field track.
   const bypass = mapped.filter(e => e.tags.name === 'Northern Bypass'), shoulder = bypass.flatMap(e => ribbonGeometries(roundRoute(wayPoints(e)), roadSpec(e).width + 5, .0)), trackGeo = ribbonGeometries(lines.track, 3.4, .02);
   layer(new THREE.Mesh(mergeGeometries([...shoulder, ...trackGeo]), soil), -29, 0);
   // Open grazing land north of the track.
   const field = [...lines.track, { x: 900, z: 330 }, { x: 900, z: -900 }, { x: -700, z: -900 }, { x: -700, z: -480 }], fieldMat = surfaces.base('surround'); fieldMat.color.setRGB(.60, .78, .50); layer(new THREE.Mesh(polygon(field, 0), fieldMat), -38, -.04);
-  const plot = rectCorners({ ...rects.auditorium }, 6); layer(new THREE.Mesh(polygon(plot, 0), surfaces.base('pavers', { color: 0xc9b49a })), -28, .03);
-  for (const k of ['lawn', 'gardenNorth', 'gardenMain', 'gardenWest', 'frontWest', 'frontEast', 'eastLawn', 'verge', 'vergeWest']) layer(new THREE.Mesh(polygon(polygons[k], 0), lawn), ['gardenNorth', 'gardenMain', 'gardenWest', 'lawn'].includes(k) ? -18 : -26, k.startsWith('garden') || k === 'lawn' ? .16 : .07);
-  // Grass banks either side of the staircase.
-  for (const bank of [[[-38, 0], [-5.4, .4], [-5.4, 19.6], [-38, 27.5]], [[5.4, .4], [27, -2], [36, 8.4], [5.4, 19.4]]]) layer(new THREE.Mesh(polygon(bank.map(([x, z]) => toWorld(rects.portico, x, z)), 0), lawn), -27, .05);
-  layer(new THREE.Mesh(polygon(polygons.carPark, 0), surfaces.base('pavers', { color: 0xcdb294 })), -25, .08);
   // Lawns laid into the paving are drawn after it and write depth as usual.
   for (const m of ground.children) if (m.position.y === .16) { m.renderOrder = 0; m.material = lawnTop; }
   const wallLine = lines.wallNorth; buildCompound(compound, material, wallLine); compound.position.y = TERRACE;
@@ -112,10 +97,7 @@ export function createMhc(host) {
   addMergedRoads(roads, paving, surfaces.base('pavers')); addMergedRoads(roads, tarmac.map(g => { const q = g.index ? g.toNonIndexed() : g; if (q !== g) g.dispose(); return q; }), surfaces.base('asphalt', { color: 0xffffff }));
   const wornAsphalt = () => { const m = surfaces.base('asphalt'); m.color.setRGB(2.5, 2.35, 2.1); return m; }, frontageMat = wornAsphalt(); addMergedRoads(roads, worn, wornAsphalt());
   layer(new THREE.Mesh(polygon(polygons.frontage, 0), frontageMat), -20, .14);
-  // Car park bays: painted lines along both long sides and a double centre row.
-  const bays = []; { const q = polygons.carPark, a = q[0], b = q.at(-1), f = Math.atan2(b.x - a.x, b.z - a.z), ux = Math.sin(f), uz = Math.cos(f), vx = -Math.cos(f) * -1, vz = -Math.sin(f);
-    const inside = p => insidePolygon(p, q), c = centroidXZ(q); for (let v = -24; v <= 24; v += 8.4) for (let u = -26; u <= 26; u += 2.6) { const p = { x: c.x + ux * u + vx * v, z: c.z + uz * u + vz * v }; if (!inside({ x: p.x + vx * 2.6, z: p.z + vz * 2.6 }) || !inside({ x: p.x - vx * 2.6, z: p.z - vz * 2.6 })) continue; const g = new THREE.BoxGeometry(.1, .012, 5); g.rotateY(Math.atan2(vx, vz)); g.translate(p.x, .11, p.z); bays.push(g); } }
-  if (bays.length) { const m = new THREE.Mesh(mergeGeometries(bays), enhance(new THREE.MeshStandardMaterial({ color: 0xd8d2c2, roughness: .9 }), 'plain')); m.receiveShadow = true; roads.add(m); }
+  addBays(roads);
 
   // --------------------------------------------- surrounding buildings
   const obstacles = [...Object.entries(rects).filter(([k]) => !['driveway', 'hallUpper'].includes(k)).map(([, r]) => rectCorners(r, .5)), polygons.pool, polygons.splash], shells = []; let buildingCount = 0;
@@ -128,23 +110,9 @@ export function createMhc(host) {
 
   // ----------------------------------------------------------- planting
   const allRoutes = [...lanes, ...service], clear = p => !obstacles.some(o => insidePolygon(p, o)) && !allRoutes.some(r => distanceToRoute(p, r.route) < r.width / 2 + 2.5);
-  const hedgeTrees = [...along(lines.hedgeSouth, 3.1, 1.4, random).map(p => ({ ...p, s: .72 + random() * .2 })), ...along(lines.hedgeWest, 3.2, 1.6, random).map(p => ({ ...p, s: .70 + random() * .25 })), ...along(lines.hedgeEast, 2.6, .8, random).map(p => ({ ...p, s: .55 + random() * .12 })), ...along(lines.hedgePortico, 2.8, .8, random).map(p => ({ ...p, s: .45 })), ...along(lines.hedgeLot, 3.2, 1.2, random).map(p => ({ ...p, s: .7 }))].filter(p => !insidePolygon(p, rectCorners(rects.auditorium, 3.2)) && !insidePolygon(p, rectCorners(rects.driveway, 1.5)));
-  // Crowns are 3-4 m wide, so trees beside the hall's west end stand clear of the wall.
-  { const a = rects.auditorium; for (const t of hedgeTrees) { const l = toLocal(a, t), edge = -a.L / 2 - 6.4; if (l.x < 0 && l.x > edge && Math.abs(l.z) < a.D / 2 + 3) Object.assign(t, toWorld(a, edge, l.z)); } }
-  buildTrees(foliage, hedgeTrees, { seed: 41, cards: 320 });
-  const one = (k, s) => points[k].map(p => ({ ...p, s }));
-  buildTrees(foliage, [...one('treeNorth', 1.75), ...one('treeSouth', 1.85), ...one('treeLot', 1.25), ...one('westTrees', .95)], { seed: 9, cards: 620 });
-  buildTrees(foliage, [...one('lotTrees', .42), ...one('fieldTrees', .85), ...along(lines.hedgeVerge, 6.5, 2.5, random).map(p => ({ ...p, s: .5 + random() * .22 })), ...along(lines.fieldRow, 7, 3, random).map(p => ({ ...p, s: .42 + random() * .25 })), ...along(lines.fieldEdge, 11, 4, random).map(p => ({ ...p, s: .4 + random() * .2 }))], { seed: 23, cards: 110 });
+  addSitePlanting(foliage, random);
   const woods = mapped.filter(e => isRing(e) && (e.tags.natural === 'wood' || e.tags.leisure === 'park')).flatMap(e => scatter(wayPoints(e).slice(0, -1), e.tags.natural === 'wood' ? 9.5 : 17, random, p => near(p) && clear(p)));
   const grove = woods.length > 620 ? woods.filter((_, i) => i % Math.ceil(woods.length / 620) === 0) : woods; buildTrees(foliage, grove.map(p => ({ ...p, s: .95 + random() * .5 })), { seed: 77, cards: 70 });
-  // Two royal palms frame the portico, the taller one on the right.
-  addPalms(foliage, [...points.palms, { ...toWorld(rects.portico, 7.1, 4.1), h: 8.6 }, { ...toWorld(rects.portico, -7.4, 4.4), h: 4.6 }], palmMaterial());
-  // Croton hedges around the lawns, low and dense with a few warm tips.
-  const hedge = []; const ring = (pts, h, w) => along([...pts, pts[0]], .42, .12, random).forEach(p => hedge.push({ ...p, y: .15, r: w, h })); ring(polygons.gardenMain, .85, .62); ring(polygons.gardenWest, .75, .55); ring(polygons.gardenNorth, .5, .45);
-  for (const l of [lines.hedgeSouth, lines.hedgeVerge, lines.hedgeWest, lines.hedgeEast, lines.fieldRow]) along(l, l === lines.fieldRow ? 1.6 : 1.05, 1.2, random).forEach(p => hedge.push({ ...p, y: .05, r: 1.25, h: 1.5 }));
-  const shrubs = buildShrubs(foliage, hedge, { seed: 5, cards: 5 }), tip = new THREE.Color(), ringCount = along([...polygons.gardenMain, polygons.gardenMain[0]], .42, 0, seededRandom(1)).length * 5;
-  for (let i = 0; i < ringCount; i++) if (random() < .24) shrubs.setColorAt(i, tip.setHSL(.045 + random() * .06, .62, .30 + random() * .08));
-  for (const [k, n] of [['lawn', 15000], ['gardenMain', 7000], ['frontWest', 11000]]) { const blades = addTurf(foliage, polygons[k], n); blades.scale.y = .5; blades.position.y = k === 'frontWest' ? .02 : .11; blades.material.color.setRGB(1.35, 1.75, 1.0); }
 
   // ------------------------------------------------- vehicles and people
   const p = rects.portico, walk = (r, list) => ({ route: list.map(([x, z]) => toWorld(r, x, z)), width: 2 });

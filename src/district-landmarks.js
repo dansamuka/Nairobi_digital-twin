@@ -136,8 +136,31 @@ export const districtLandmarks={
     L('riya_residence','Riya Residence','Riya Residence',[1318103922],stack(white),'Apartment tower with balconies.',{use:'Apartments'}),
     L('jumeirah_heights','Jumeirah Heights','Jumeirah Heights',[1306852087],stack({...white,key:'cream',fin:'cream'}),'Apartment tower with balconies.',{use:'Apartments'}),
     L('hilal_residency','Hilal Residency','Hilal Residency',[1318131051],stack(white),'Apartment tower with balconies.',{use:'Apartments'})
+  ],
+  gigiri:[
+    L('village_market','Village Market','Village Market',[785864429,785864430,785864431,238006646],(m,V)=>{for(const v of V)(v.height>30?stack(tan):mall('cream','timber','tile'))(m,[v]);},'Low shopping courts beside Limuru Road with a taller hotel and office block.',{use:'Shopping centre and hotel',identity:'Unnamed outlines; identified by position'}),
+    L('tribe_hotel','Tribe Hotel','Tribe Hotel',[1322366858],stack({...dark,key:'sandDark'}),'Hotel beside Village Market.',{use:'Hotel'}),
+    L('eaton_place','Eaton Place','Eaton Place',[1013847692],stack(glass),'Office block on United Nations Crescent.',{use:'Offices'})
+  ],
+  runda:[
+    L('elysian_resort','Elysian Resort','Elysian Resort',[774541117],stack(cream),'Low resort building.',{use:'Hotel'})
+  ],
+  ruaka:[
+    L('two_rivers','Two Rivers Mall','Two Rivers Mall',[963923390],mall('pure','bronze','flat'),'White walls with broad dark bands between open terraces.',{use:'Shopping mall',photo:C('Two rivers mall - Nairobi, Tourism in Kenya (44119).jpg')}),
+    L('rosslyn_riviera','Rosslyn Riviera Mall','Rosslyn Riviera',[554670292],mall('cream','greyWall','flat'),'Shopping mall beside Limuru Road.',{use:'Shopping mall'}),
+    L('elizaphan_plaza','Elizaphan Plaza','Elizaphan Plaza',[1320122654],stack(white),'Twelve-storey block in Ruaka town.',{use:'Not recorded'}),
+    L('ruaka_square','Ruaka Square','Ruaka Square',[1307989693],stack(glass),'Commercial block in Ruaka town.',{use:'Shops and offices'})
+  ],
+  'kiambu-road':[
+    L('ciata_mall','Ciata Mall','Ciata Mall',[551713580],mall('cream','brickRed','flat'),'Shopping mall on Kiambu Road.',{use:'Shopping mall'}),
+    L('aar_hospital','AAR Hospital','AAR Hospital',[1074442834],hospital,'Hospital on Kiambu Road.',{use:'Hospital'}),
+    L('rosary_church','Our Lady of the Rosary Catholic Church','Our Lady of the Rosary',[239164593],stack({...cream,parapet:false,spandrel:.6,bay:4}),'Church in Ridgeways.',{use:'Church'}),
+    L('evergreen_centre','Evergreen Centre','Evergreen Centre',[226609160],mall('pure','greyWall','flat'),'Shops near the Northern Bypass.',{use:'Shops'}),
+    L('coral_bells','Coral Bells','Coral Bells',[1126501902],stack({...white,key:'cream',fin:'cream'}),'Eight-storey apartments.',{use:'Apartments'})
   ]
 };
+/** The chapel stands on its own detailed model; see mhc-in-city.js. */
+const chapel={id:'mhc-auditorium',name:'Mamlaka Hill Chapel, Ruaka',short:'Mamlaka Hill Chapel',district:'ruaka',area:'Ruaka & Two Rivers'};
 /** Draw one landmark from its mapped volumes. */
 export function addDistrictLandmark(parent,lm,volumes,neighbours,surfaces){
   const model=new CityModel(volumes[0].points,lm.height||Math.max(...volumes.map(v=>v.height)),surfaces,3100+lm.ways[0]%997,neighbours);
@@ -145,4 +168,4 @@ export function addDistrictLandmark(parent,lm,volumes,neighbours,surfaces){
 }
 
 /** Every modelled building of the districts, for search before a district has loaded. */
-export const districtPlaces=Object.entries(districtLandmarks).flatMap(([district,list])=>list.map(({id,name,short})=>({id,name,short,district,area:{'upper-hill':'Upper Hill',westlands:'Westlands',parklands:'Parklands'}[district]})));
+export const districtPlaces=[chapel,...Object.entries(districtLandmarks).flatMap(([district,list])=>list.map(({id,name,short})=>({id,name,short,district,area:{'upper-hill':'Upper Hill',westlands:'Westlands',parklands:'Parklands',gigiri:'Gigiri, Karura & Muthaiga',runda:'Runda',ruaka:'Ruaka & Two Rivers','kiambu-road':'Kiambu Road'}[district]})))];
