@@ -36,12 +36,12 @@ const finishes={ // surface map, colour, roughness
   precast:['cladding',0xd3d2ca,.85],precastDark:['cladding',0xa9aaa5,.9],sand:['cladding',0xd9ba8c,.88],sandDark:['cladding',0xc39f70,.9],tan:['cladding',0xc8a986,.88],ochre:['render',0xdcc394,.85],ochreDark:['render',0xc2a56f,.88],
   brownGrid:['render',0x5b4231,.85],butter:['render',0xf0d8aa,.85],cream:['render',0xe9dfc4,.85],creamBand:['render',0xddd0ae,.85],pure:['render',0xffffff,.8],tile:['terracotta',0xdbb49f,.92],darkStone:['rubble',[.62,.72,.86],.95],stoneBlock:['rubble',[.95,1.08,1.26],.95],
   redBrown:['render',0xa35b4d,.8],sage:['render',0xcecbb0,.88],timber:['roofMetal',0x8a5638,.8],screenGrey:['render',0x9aa08a,.9],strut:['cladding',0x8b9199,.8],greyRoof:['roofMetal',0xaeb4b8,.8],teal:['roofMetal',0x6fa3a6,.7],
-  bankGrey:['cladding',0x9a9ea2,.88],gold:['roofMetal',0xe0b63c,.5],flat:['roof',0xcfcac0,.95],mustard:['render',0xdcc083,.85],stoneFace:['cladding',0xe0d3bc,.85],museumRoof:['roofMetal',0xa05a48,.9],greenCourt:['grass',0xffffff,1]
+  bankGrey:['cladding',0x9a9ea2,.88],gold:['roofMetal',0xe0b63c,.5],flat:['roof',0xcfcac0,.95],mustard:['render',0xdcc083,.85],stoneFace:['cladding',0xe0d3bc,.85],museumRoof:['roofMetal',0xa05a48,.9],maroon:['cladding',0x8a4a42,.85],pinkWall:['render',0xe3b2a4,.85],louvre:['cladding',0xc9bfa6,.85],brickRed:['render',0xb0563c,.88],greyWall:['cladding',0xc3c6c7,.85],greenRoof:['roofMetal',0x4f8f7f,.7],greenCourt:['grass',0xffffff,1]
 };
-const glazing={blueGlass:[0x2d6ea6,.08],nightGlass:[0x1a2b38,.07],blackGlass:[0x12161b,.06],greyGlass:[0x5b7482,.1],skyGlass:[0x4f8fb8,.09]};
+const glazing={blueGlass:[0x2d6ea6,.08],nightGlass:[0x1a2b38,.07],blackGlass:[0x12161b,.06],greyGlass:[0x5b7482,.1],skyGlass:[0x4f8fb8,.09],greenGlass:[0x2f6a63,.08],deepBlue:[0x3a6c9c,.07]};
 const plains={ink:0x23272a,rail:0x55595b,white:0xf4f2ec,steel:0xb9bdbd,blueRib:0x2f6f9f,green:0x2f6b57,whiteFrame:0xe9ecee,lattice:0x9b968a,frame:0x3b3e40,cross:0xc8c29a,red:0xa3332c};
 
-class CityModel extends Model{
+export class CityModel extends Model{
   material(key){
     if(this.materials.has(key))return this.materials.get(key);
     let m;
@@ -436,6 +436,8 @@ function buildNational(m,{rings:[r]}){
   m.prism('cream',strip(e,8,18,3,9),H,H+4);
 }
 
+/** Shared drawing helpers for the district landmarks. */
+export const kit={P,mix,far,signOf,sides,middle,shrink,strip,circle,circleFit,v3,frustum,lid,gable,hip,grid,punched,railing,tight,LIFT};
 const builders={kicc:buildKicc,times_tower:buildTimes,parliament:buildParliament,bunge_tower:buildBunge,city_hall:buildCityHall,supreme_court:buildCourt,teleposta:buildTeleposta,kencom:buildKencom,nyayo_house:buildNyayo,national_archives:buildArchives,nairobi_station:buildStation,railway_museum:buildMuseum,holy_family:buildBasilica,im_bank_tower:buildIM,afya_centre:buildAfya,harambee_house:buildHarambee,hilton:buildHilton,cbk_pension:buildPension,coop_house:buildCoop,treasury:buildTreasury,central_bank:buildCentral,national_bank:buildNational};
 export function addLandmark(parent,lm,resolved,neighbours,surfaces){
   const model=new CityModel(resolved.rings[0],lm.height,surfaces,2000+Object.keys(builders).indexOf(lm.id)*41,neighbours);

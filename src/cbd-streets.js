@@ -3,7 +3,7 @@
 // dimensions chosen for appearance, not measurements.
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
-import {RoadIndex,roadDetails,roundRoute,strip,kerbStrip,cornerSurface,mapUV,offsetLine} from './junctions.js';
+import {RoadIndex,roadDetailSteps,finish,roundRoute,strip,kerbStrip,cornerSurface,mapUV,offsetLine} from './junctions.js';
 import {ribbon,atDistance,length,offsetRoute,resample,distanceToRoute} from './ribbon.js';
 import {enhance,seededRandom} from './realism.js';
 import {polygon} from './view-geometry.js';
@@ -60,20 +60,21 @@ export function serviceDrives(roads,lots){
   const boxes=lots.map(bounds);
   return roads.filter(r=>r.e.tags.highway==='service'&&!r.cut&&r.width>=3&&(b=>boxes.some(a=>a[0]<b[1]+5&&a[1]>b[0]-5&&a[2]<b[3]+5&&a[3]>b[2]-5))(bounds(r.route))).map(r=>({route:r.route,width:r.width,name:'',lanes:r.oneway?1:2,oneway:r.oneway,service:true,speed:4.2}));
 }
-export function streetPlan({roads,paths},obstacles){
+export const streetPlan=(...a)=>finish(streetPlanSteps(...a));
+export function* streetPlanSteps({roads,paths},obstacles){
   // Service lanes and alleys meet a street across a lowered kerb, without corner radii.
   const lanes=roads.filter(r=>!isStreet(r)).map(r=>({...r,route:roundRoute(r.route,3)})),minor=new RoadIndex(lanes),entry=p=>minor.covered(p,-1,-.1);
-  const detail=roadDetails(roads.filter(isStreet).map(r=>({route:r.route,width:r.width,name:r.name,oneway:r.oneway,lanes:r.lanes,painted:isStreet(r)&&r.width>=6,kerb:isStreet(r),pavement:isStreet(r)&&!QUIET.has(r.e.tags.highway)})),{obstructed:p=>obstacles.hit(p)});
+  const detail=yield* roadDetailSteps(roads.filter(isStreet).map(r=>({route:r.route,width:r.width,name:r.name,oneway:r.oneway,lanes:r.lanes,painted:isStreet(r)&&r.width>=6,kerb:isStreet(r),pavement:isStreet(r)&&!QUIET.has(r.e.tags.highway)})),{obstructed:p=>obstacles.hit(p)});
   // Footways run beside streets until a road crosses or a building stands in the way.
   const footways=[],W=2.2;
-  detail.roads.forEach((r,i)=>{
-    if(!r.pavement)return;const line=resample(r.route,1.6);
+  for(const [i,r] of detail.roads.entries()){
+    yield;if(!r.pavement)continue;const line=resample(r.route,1.6);
     for(const side of [-1,1]){
       let run=[];const flush=()=>{if(run.length>4)footways.push({route:run,width:W,road:i,side});run=[];};
       const mid=offsetLine(line,side*(r.width/2+.18+W/2)),edge=offsetLine(line,side*(r.width/2+.18+W));
       mid.forEach((p,k)=>{if(detail.index.covered(p,-1,-W/2+.1)||entry(p)||obstacles.hit(p)||obstacles.hit(edge[k]))flush();else run.push(p);});flush();
     }
-  });
+  }
   const kerbs=[];for(const {line} of detail.kerbs){let run=[];for(const p of line){if(entry(p)){if(run.length>1)kerbs.push(run);run=[];}else run.push(p);}if(run.length>1)kerbs.push(run);}
   return {detail,footways,paths,lanes,kerbs,covered:p=>detail.index.covered(p,-1,0)||minor.covered(p,-1,0)};
 }
@@ -109,16 +110,24 @@ export function addGround(group,surfaces){
   return {parks,lots,waters};
 }
 
-export function addStreets(group,plan,surfaces){
+/** Drop points that lie within a few centimetres of a straight run; the drawn line stays put. */
+function thin(line,tolerance=.045){
+  if(line.length<3)return line;const keep=new Uint8Array(line.length);keep[0]=keep[line.length-1]=1;const stack=[[0,line.length-1]];
+  while(stack.length){const [i,j]=stack.pop(),a=line[i],b=line[j],dx=b.x-a.x,dz=b.z-a.z,L=dx*dx+dz*dz;let far=tolerance,at=-1;
+    for(let k=i+1;k<j;k++){const p=line[k],t=L?Math.max(0,Math.min(1,((p.x-a.x)*dx+(p.z-a.z)*dz)/L)):0,d=Math.hypot(p.x-a.x-dx*t,p.z-a.z-dz*t);if(d>far){far=d;at=k;}}
+    if(at>=0){keep[at]=1;stack.push([i,at],[at,j]);}}
+  return line.filter((_,i)=>keep[i]);
+}
+export function addStreets(group,plan,surfaces,crossings=nodes.filter(n=>n.tags.highway==='crossing')){
   const {detail,footways,paths,lanes}=plan,asphalt=[],alley=[],paint=[],marks=[],kerbs=[],walk=[],zebra=[];
   detail.roads.forEach(r=>asphalt.push(mapUV(ribbon(r.route,r.width,.16,0))));asphalt.push(cornerSurface(detail.corners,.16));
-  for(const {line} of detail.edges)paint.push(strip(line,.11,.178));for(const line of plan.kerbs)kerbs.push(kerbStrip(line,.04,.27));lanes.forEach(r=>alley.push(mapUV(ribbon(r.route,r.width,.13,0))));
+  for(const {line} of detail.edges)paint.push(strip(thin(line),.11,.178));for(const line of plan.kerbs)kerbs.push(kerbStrip(thin(line),.04,.27));lanes.forEach(r=>alley.push(mapUV(ribbon(r.route,r.width,.13,0))));
   for(const d of detail.dashes)marks.push({x:d.x,y:.174,z:d.z,s:[.12,.012,d.length],angle:d.angle});for(const d of detail.stops)marks.push({x:d.x,y:.174,z:d.z,s:[d.length,.012,.34],angle:d.angle});
-  for(const n of nodes){ // zebra stripes at mapped crossings
-    if(n.tags.highway!=='crossing')continue;let best=null,near=3;for(const r of detail.roads)for(let i=1;i<r.route.length;i++){const d=distanceToRoute(n,[r.route[i-1],r.route[i]]);if(d<near){near=d;best={r,a:r.route[i-1],b:r.route[i]};}}
+  for(const n of crossings){ // zebra stripes at mapped crossings
+    let best=null,near=3;for(const r of detail.roads)for(let i=1;i<r.route.length;i++){const d=distanceToRoute(n,[r.route[i-1],r.route[i]]);if(d<near){near=d;best={r,a:r.route[i-1],b:r.route[i]};}}
     if(!best)continue;const a=Math.atan2(best.b.x-best.a.x,best.b.z-best.a.z);for(let o=-best.r.width/2+.7;o<best.r.width/2-.4;o+=1.05)zebra.push({x:n.x+Math.cos(a)*o,y:.176,z:n.z-Math.sin(a)*o,s:[.5,.012,3],angle:a});
   }
-  for(const f of footways)walk.push(ribbon(f.route,f.width,.24,.1));walk.push(cornerSurface(detail.pavement,.238));
+  for(const f of footways)walk.push(ribbon(thin(f.route),f.width,.24,.1));walk.push(cornerSurface(detail.pavement,.238));
   for(const p of paths)walk.push(ribbon(roundRoute(p.route,1.5),p.width,.21,.06));
   const road=batch(group,asphalt,surfaces.base('asphalt'),'Mapped carriageways');
   const worn=surfaces.base('asphalt');worn.color.setRGB(1.5,1.42,1.32);batch(group,alley,worn,'Mapped service lanes');
@@ -144,7 +153,7 @@ export function addElevated(group,raised,ground,obstacles,surfaces){
   batch(group,deck,concrete(),'Expressway and footbridge decks',{shadow:true});batch(group,top,surfaces.base('asphalt'),'Expressway carriageway');batch(group,walks,surfaces.base('pavers'),'Mapped footbridges');batch(group,rails,concrete(),'Illustrative parapets',{shadow:true});batch(group,paint,plain(0xe0d9c4),'Illustrative Expressway paint');place(group,new THREE.BoxGeometry(),concrete(),piers,'Illustrative piers');
   // Carriageway height under a point, for the vehicles on deck and ramps.
   const cells=new Map(),key=(x,z)=>Math.floor(x/12)+','+Math.floor(z/12);for(const p of profile){const k=key(p.x,p.z);if(!cells.has(k))cells.set(k,[]);cells.get(k).push(p);}
-  return {level(p){let near=[];for(let i=-1;i<2;i++)for(let j=-1;j<2;j++)near.push(...cells.get(key(p.x+i*12,p.z+j*12))||[]);if(!near.length)return 9.2;
+  return {level(p,miss=9.2){let near=[];for(let i=-1;i<2;i++)for(let j=-1;j<2;j++)near.push(...cells.get(key(p.x+i*12,p.z+j*12))||[]);if(!near.length)return miss;
     let k=0,y=0;for(const q of near){const w=1/(.4+(q.x-p.x)**2+(q.z-p.z)**2)**2;k+=w;y+=w*q.y;}return y/k+.012;}};
 }
 
