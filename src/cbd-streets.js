@@ -21,6 +21,40 @@ const SMALL=new Set(['service','track']),QUIET=new Set(['trunk','trunk_link','se
 export const isStreet=r=>!SMALL.has(r.e.tags.highway)&&r.width>=4.6;
 export const carriesTraffic=r=>!SMALL.has(r.e.tags.highway)&&r.width>=(r.oneway?3.1:5)&&!r.cut;
 
+/**
+ * Streets as the traffic model wants them. Uhuru Highway is jammed from
+ * University Way to Haile Selassie Avenue, and so is the last stretch of every street that runs into
+ * a roundabout; the pattern is illustrative.
+ */
+export function trafficRoads(roads){
+  const out=[],speeds={trunk:11,secondary:8.5},reach=100,list=roads.filter(carriesTraffic),rings=new RoadIndex(list.filter(r=>r.ring)),meets=p=>rings.covered(p,-1,.6);
+  for(const r of list){
+    const base={...r,speed:speeds[r.e.tags.highway]||6.5};
+    if(r.ring){out.push({...base,ring:true,speed:Math.max(base.speed,8)});continue;}
+    if(r.name==='Uhuru Highway'){
+      let run=[];const within=p=>p.z>-960&&p.z<620,flush=(jammed)=>{if(run.length>1)out.push({...base,route:run,...(jammed?{queue:{gap:10.5,speed:4.6}}:{feeds:true})});};
+      for(const p of resample(r.route,2)){if(run.length>1&&within(p)!==within(run.at(-1))){run.push(p);flush(within(run.at(-2)));run=[p];}else run.push(p);}
+      flush(within(run.at(-1)));continue;
+    }
+    if(r.width<5||r.e.tags.highway==='residential'&&!r.name){out.push(base);continue;}
+    const L=length(r.route),end=meets(r.route.at(-1)),start=!r.oneway&&meets(r.route[0]);
+    if(!end&&!start){out.push(base);continue;}
+    const jam=toward=>({gap:9,speed:2.8,toward});
+    if(L<reach*1.5){out.push({...base,queue:{...jam(end&&start?undefined:end?'end':'start')}});continue;}
+    const line=resample(r.route,2),cut=Math.max(4,Math.round(reach/2)),pieces=[];let a=0,b=line.length-1;
+    if(start){pieces.push({...base,route:line.slice(0,cut+1),queue:jam('start')});a=cut;}
+    if(end){pieces.push({...base,route:line.slice(b-cut),queue:jam('end')});b-=cut;}
+    out.push(...pieces,...(b>a?[{...base,route:line.slice(a,b+1)}]:[]));
+  }
+  return out;
+}
+/** Expressway lanes and ramps for traffic. Mapped corners are eased, so that fast vehicles hold their speed. */
+export function expressRoads(raised){
+  return raised.filter(r=>r.express).map(r=>{
+    const line=resample(r.route,4),half=k=>Math.min(6,k,line.length-1-k),route=line.map((_,k)=>{const h=half(k),part=line.slice(k-h,k+h+1);return {x:part.reduce((n,p)=>n+p.x,0)/part.length,z:part.reduce((n,p)=>n+p.z,0)/part.length};}),main=r.e.tags.highway==='motorway';
+    return {route,width:r.width-1.4,lanes:Number(r.e.tags.lanes)||1,oneway:true,name:'Nairobi Expressway',speed:main?28:14};
+  });
+}
 /** Service lanes that touch a mapped car park, driven slowly by visitors. */
 export function serviceDrives(roads,lots){
   const boxes=lots.map(bounds);
@@ -95,12 +129,12 @@ export function addStreets(group,plan,surfaces){
 
 /** Elevated Nairobi Expressway with its ramps, and mapped footbridges. */
 export function addElevated(group,raised,ground,obstacles,surfaces){
-  const deck=[],top=[],rails=[],piers=[],paint=[],walks=[],main=raised.filter(r=>r.e.tags.highway==='motorway'),clear=(p,m)=>!ground.some(r=>distanceToRoute(p,r.route)<r.width/2+m)&&!obstacles.hit(p);
+  const deck=[],top=[],rails=[],piers=[],paint=[],walks=[],profile=[],main=raised.filter(r=>r.e.tags.highway==='motorway'),clear=(p,m)=>!ground.some(r=>distanceToRoute(p,r.route)<r.width/2+m)&&!obstacles.hit(p);
   for(const r of raised){
     const L=length(r.route);if(L<3)continue;const link=r.e.tags.highway==='motorway_link',touches=(p,list)=>list.some(q=>q!==r&&distanceToRoute(p,q.route)<.8),H=9.2,level=p=>touches(p,main)?H:touches(p,ground)?.2:touches(p,raised.filter(q=>q.e.tags.highway==='motorway_link'))?5.2:link?.2:H;
     let a=H,b=H;if(link){a=level(r.route[0]);b=level(r.route.at(-1));if(Math.abs(a-b)<.1&&a<1){a=b=Math.min(4,L/16);}}
     if(!r.express)a=b=6.1;const line=resample(r.route,r.express?9:4),y=i=>{const t=i/(line.length-1),e=t*t*(3-2*t);return a+(b-a)*e;};
-    (r.express?top:walks).push(ribbon(line,r.width,y,.06));deck.push(ribbon(line,r.width+.5,i=>y(i)-.07,r.express?1.25:.4));
+    if(r.express)line.forEach((p,i)=>profile.push({x:p.x,z:p.z,y:y(i)}));(r.express?top:walks).push(ribbon(line,r.width,y,.06));deck.push(ribbon(line,r.width+.5,i=>y(i)-.07,r.express?1.25:.4));
     for(const s of [-1,1]){rails.push(ribbon(offsetRoute(line,s*(r.width/2+.1)),r.express?.3:.1,i=>y(i)+(r.express?.85:1.1),r.express?.85:.08));if(r.express)paint.push(ribbon(offsetRoute(line,s*(r.width/2-.7)),.12,i=>y(i)+.015,0));}
     if(r.express&&r.e.tags.lanes!=='1')for(let d=2;d<L-4;d+=10){const p=atDistance(line,d);if(p){const i=Math.min(line.length-1,Math.round(d/L*(line.length-1)));paint.push(ribbon([p,atDistance(line,d+3.4)||p],.12,y(i)+.02,0));}}
     for(let d=r.express?14:3;d<L-3;d+=r.express?32:Math.max(12,L-7)){const p=atDistance(line,d);if(!p)continue;const i=Math.round(d/L*(line.length-1)),h=y(i)-(r.express?1.35:.45);if(h<1.4)continue;const q=[0,-2.4,2.4,-4,4].map(o=>({x:p.x+p.uz*o,z:p.z-p.ux*o})).find(q=>clear(q,1.1));if(!q)continue;
@@ -108,6 +142,10 @@ export function addElevated(group,raised,ground,obstacles,surfaces){
   }
   const concrete=()=>surfaces.base('cladding',{color:0xc9c6bd,side:THREE.DoubleSide});
   batch(group,deck,concrete(),'Expressway and footbridge decks',{shadow:true});batch(group,top,surfaces.base('asphalt'),'Expressway carriageway');batch(group,walks,surfaces.base('pavers'),'Mapped footbridges');batch(group,rails,concrete(),'Illustrative parapets',{shadow:true});batch(group,paint,plain(0xe0d9c4),'Illustrative Expressway paint');place(group,new THREE.BoxGeometry(),concrete(),piers,'Illustrative piers');
+  // Carriageway height under a point, for the vehicles on deck and ramps.
+  const cells=new Map(),key=(x,z)=>Math.floor(x/12)+','+Math.floor(z/12);for(const p of profile){const k=key(p.x,p.z);if(!cells.has(k))cells.set(k,[]);cells.get(k).push(p);}
+  return {level(p){let near=[];for(let i=-1;i<2;i++)for(let j=-1;j<2;j++)near.push(...cells.get(key(p.x+i*12,p.z+j*12))||[]);if(!near.length)return 9.2;
+    let k=0,y=0;for(const q of near){const w=1/(.4+(q.x-p.x)**2+(q.z-p.z)**2)**2;k+=w;y+=w*q.y;}return y/k+.012;}};
 }
 
 export function addRailway(group,surfaces){

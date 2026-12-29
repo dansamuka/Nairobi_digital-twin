@@ -67,6 +67,10 @@ for b in items.values():
         b["h"] = None
     if b["h"] and not b["roof"] and not b["part"]:
         tagged.append(b)
+# Untagged neighbours of the landmarks whose storeys can be read from imagery and street photographs.
+OBSERVED = {241193508: 14.2, 241193506: 14.2, 241193507: 12.5,  # City Hall's tile-roofed wings, level with its front
+            125297538: 4.2, 125297539: 4.2, 101811140: 6.0, 699578205: 4.2, 699578206: 3.6,  # low pavilions round the Supreme Court and City Square
+            697942892: 4.6, 697942893: 4.6, 697943917: 4.6}  # small tile-roofed houses behind the basilica
 def estimate(b):
     """Median of the nearest buildings with mapped heights, limited by plot size. An estimate, and labelled so."""
     area = b["poly"].area; c = b["poly"].centroid
@@ -80,7 +84,7 @@ def estimate(b):
     return round(max(1, min(cap, round(floors * named))) * 3.3 + .4, 1)
 for b in items.values():
     if b["h"] is None:
-        b["h"], b["basis"] = estimate(b), "estimate"
+        b["h"], b["basis"] = (OBSERVED[b["id"]], "photo") if b["id"] in OBSERVED else (estimate(b), "estimate")
 
 # ---------------------------------------------------------------- overlaps
 log, before = collections.Counter(), []

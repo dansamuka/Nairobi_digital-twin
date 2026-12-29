@@ -7,9 +7,12 @@ import {createPeople} from './people.js';
 
 const ROAD_Y=.166;
 
-/** Instanced vehicles in their own small scene, drawn over the still campus image. */
-export function createTraffic(roads,{limit,y=ROAD_Y,placements,visitors}={}){
-  const model=new TrafficModel(roads,{limit,placements,visitors}),group=new THREE.Group(),random=seededRandom(977),meshes={},o=new THREE.Object3D(),tint=new THREE.Color();
+/**
+ * Instanced vehicles in their own small scene, drawn over the still campus image.
+ * `level(point)` gives the road height on viaducts and ramps; `queue` is the number of vehicles in jams.
+ */
+export function createTraffic(roads,{limit,y=ROAD_Y,placements,visitors,queue,level}={}){
+  const model=new TrafficModel(roads,{limit,placements,visitors,queue}),group=new THREE.Group(),random=seededRandom(977),meshes={},o=new THREE.Object3D(),tint=new THREE.Color();
   group.name='moving traffic';const paint=vehicleMaterial();
   for(const kind of Object.keys(kinds)){
     const list=model.vehicles.filter(v=>v.kind===kind);if(!list.length)continue;
@@ -29,8 +32,9 @@ export function createTraffic(roads,{limit,y=ROAD_Y,placements,visitors}={}){
       list.forEach((v,i)=>{
         // Vehicles ease in and out at the edge of the map instead of popping.
         const exit=!model.ending(v)?1:Math.min(1,(v.seg.length-v.s)/5),k=v.active?Math.max(.001,Math.min(1,v.born/.6,exit,1-v.gone/.8)):.001,p=v.active?model.pose(v):{x:0,z:0,angle:0};
-        o.position.set(p.x,v.active?y:-50,p.z);o.rotation.set(0,p.angle,0);o.scale.setScalar(k);o.updateMatrix();mesh.setMatrixAt(i,o.matrix);
-        o.position.set(p.x+lean.x,v.active?y+.02:-50,p.z+lean.z);o.scale.set((v.kind==='boda'?1:2.35)*k,1,(v.length+.7)*k);o.updateMatrix();shade.setMatrixAt(n++,o.matrix);
+        let h=y,tilt=0;if(level&&v.active){const sx=Math.sin(p.angle)*2,sz=Math.cos(p.angle)*2,f=level({x:p.x+sx,z:p.z+sz}),b=level({x:p.x-sx,z:p.z-sz});h=(f+b)/2;tilt=-Math.atan2(f-b,4);}
+        o.position.set(p.x,v.active?h:-50,p.z);o.rotation.set(tilt,p.angle,0,'YXZ');o.scale.setScalar(k);o.updateMatrix();mesh.setMatrixAt(i,o.matrix);
+        o.position.set(p.x+lean.x,v.active?h+.02:-50,p.z+lean.z);o.scale.set((v.kind==='boda'?1:2.35)*k,1,(v.length+.7)*k);o.updateMatrix();shade.setMatrixAt(n++,o.matrix);
       });
       mesh.instanceMatrix.needsUpdate=true;
     }
@@ -51,13 +55,13 @@ export function createTrafficLayer({isActive}){
   const scene=new THREE.Scene(),sun=new THREE.DirectionalLight(0xffffff,3),sky=new THREE.HemisphereLight(0xffffff,0x8c7a5c,1),media=q=>!!globalThis.matchMedia?.(q).matches;
   scene.add(sun,sky);
   const coarse=media('(pointer: coarse)'),direction=new THREE.Vector3(.3,.8,-.3);
-  const actors=[];let traffic=null,people=null,view=null,moves=!media('(prefers-reduced-motion: reduce)'),frame=0,last=0;
-  const running=()=>isActive()&&moves&&scene.visible&&(traffic||people||actors.length);
+  const actors=[];let traffic=null,flyover=null,people=null,view=null,moves=!media('(prefers-reduced-motion: reduce)'),frame=0,last=0;
+  const running=()=>isActive()&&moves&&scene.visible&&(traffic||flyover||people||actors.length);
   // Up to 60 frames a second, or 30 on phones to save power.
   function tick(now){
     frame=0;if(!running())return;
     frame=requestAnimationFrame(tick);if(now-last<(coarse?31:14))return;
-    const dt=Math.min(.1,(now-last)/1000);last=now;traffic?.update(dt);people?.update(dt);for(const a of actors)a.update(dt);if(traffic)traffic.model.walkers=people?onRoad():[];view?.animate();
+    const dt=Math.min(.1,(now-last)/1000);last=now;traffic?.update(dt);flyover?.update(dt);people?.update(dt);for(const a of actors)a.update(dt);if(traffic)traffic.model.walkers=people?onRoad():[];view?.animate();
   }
   // Where the vehicles are, for people about to cross; and who is on the road, for drivers.
   const vehicles=()=>traffic?traffic.model.vehicles.filter(v=>v.active&&v.trip?.stage!=='parked').map(v=>({...traffic.model.pose(v),v:v.v})):[];
@@ -69,9 +73,16 @@ export function createTrafficLayer({isActive}){
     /** Fewer vehicles on touch devices. */
     setRoads(roads,limit,options){
       if(traffic){scene.remove(traffic.group);traffic.dispose();}
-      traffic=roads.length?createTraffic(roads,{limit:coarse?Math.round(limit*.68):limit,...options,visitors:Math.round((options?.visitors||0)*(coarse?.7:1))}):null;
+      traffic=roads.length?createTraffic(roads,{limit:coarse?Math.round(limit*.68):limit,...options,queue:Math.round((options?.queue||0)*(coarse?.6:1)),visitors:Math.round((options?.visitors||0)*(coarse?.7:1))}):null;
       if(traffic){traffic.setSun(direction);scene.add(traffic.group);}layer.run();
     },
+    /** Vehicles on an elevated road, apart from the street network. */
+    setFlyover(roads,limit,level){
+      if(flyover){scene.remove(flyover.group);flyover.dispose();}
+      flyover=roads.length?createTraffic(roads,{limit:coarse?Math.round(limit*.68):limit,level}):null;
+      if(flyover){flyover.setSun(direction);flyover.group.name='Expressway traffic';scene.add(flyover.group);}layer.run();
+    },
+    get flyover(){return flyover;},
     /** Other moving things drawn with the traffic: {group, update(dt)}. */
     addActors(a){actors.push(a);scene.add(a.group);},
     /** People on the footways; fewer on touch devices. */
@@ -85,7 +96,7 @@ export function createTrafficLayer({isActive}){
     bindToggle(input){input.checked=moves;input.onchange=()=>{moves=input.checked;layer.run();};},
     setLighting(source,ambient,{direction:d,color,intensity}){
       direction.copy(d);sun.position.copy(d);sun.color.set(color);sun.intensity=intensity;sky.color.copy(ambient.color);sky.groundColor.copy(ambient.groundColor);sky.intensity=ambient.intensity;
-      scene.environment=source.environment;scene.environmentIntensity=source.environmentIntensity;scene.fog=source.fog;traffic?.setSun(d);people?.setSun(d);
+      scene.environment=source.environment;scene.environmentIntensity=source.environmentIntensity;scene.fog=source.fog;traffic?.setSun(d);flyover?.setSun(d);people?.setSun(d);
     }
   };
   return layer;
