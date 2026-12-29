@@ -118,6 +118,8 @@ HOME = {"house", "detached", "residential", "semidetached_house", "terrace", "bu
 WORK = {"commercial", "office", "retail", "hotel", "hospital", "government", "public", "industrial", "warehouse"}
 # Published heights, where the map has storeys or nothing (docs/DISTRICTS.md).
 RECORD = {} if NORTH else {1411388812: 184, 1163591758: 143, 1163591765: 133, 239064716: 66}
+# Two Rivers and its hotel, Village Market: read from photographs (docs/DISTRICTS.md).
+SEEN = {963923390: 21, 963923394: 21, 785864429: 13.2}
 tagged = []
 for b in items.values():
     t = b["tags"]; h, n = num(t.get("height")), num(t.get("building:levels"))
@@ -130,7 +132,7 @@ for b in items.values():
 near = STRtree([b["poly"].centroid for b in tagged])
 def estimate(b):
     a, k, c = b["poly"].area, b["tags"].get("building") or "yes", b["poly"].centroid
-    if b["id"] == 963923390: return 21  # Two Rivers, as in the chapel tab
+    if b["id"] in SEEN: return SEEN[b["id"]]
     if NORTH and b["tags"].get("shop") == "mall": return 14
     if NORTH and k == "yes" and a > 3000: return 7
     if a < 45 or k in LOW: return 3.2

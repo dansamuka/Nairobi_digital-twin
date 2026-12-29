@@ -142,7 +142,7 @@ export class Model{
     for(const [k,items] of this.instances){
       const round=k.startsWith('column:'),key=round?k.slice(7):k;
       const m=new THREE.InstancedMesh(round?new THREE.CylinderGeometry(1,1,1,18):new THREE.BoxGeometry(1,1,1),this.material(key),items.length);
-      items.forEach((it,i)=>{o.position.set(...it.p);o.rotation.set(0,it.angle,0);o.scale.set(...it.s);o.updateMatrix();m.setMatrixAt(i,o.matrix);if(it.color)m.setColorAt(i,it.color);});
+      items.forEach((it,i)=>{o.position.set(...it.p);o.rotation.set(0,it.angle,0);o.scale.set(...it.s);o.updateMatrix();m.setMatrixAt(i,o.matrix);if(it.color)m.setColorAt(i,it.color.isColor?it.color:new THREE.Color(it.color));});
       m.name=k;m.castShadow=m.receiveShadow=true;m.computeBoundingSphere();this.group.add(m);
     }
     this.group.name=id+' architectural model';this.group.traverse(n=>{n.userData.id=id;});return this.group;

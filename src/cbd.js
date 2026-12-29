@@ -76,7 +76,7 @@ export function createCbd(host){
   const camera=new THREE.PerspectiveCamera(48,1,2,24000);
   const controls=new EarthControls(camera,viewport,{bounds:{x:-900,z:-4200,radius:7200},isActive:()=>active,ground:(x,z)=>chapel?chapel.siteHeight({x,z}):0,surface:ray=>inChapel()?null:solid(ray.ray)?.point});controls.maxDistance=11000;controls.minDistance=6;controls.maxPolarAngle=Math.PI*.6;
   // Mamlaka Hill Chapel arrives with the Ruaka district: its hall can be entered and holds a service.
-  let chapel=null,service=null;const inChapel=()=>!!chapel&&chapel.insideHall(camera.position);
+  let chapel=null,service=null,wheel=null;const inChapel=()=>!!chapel&&chapel.insideHall(camera.position);
   function enterHall(on){const mode=on?'orbit':'earth';if(controls.mode!==mode)controls.setMode(mode);controls.maxDistance=on?26:11000;controls.minDistance=on?4:6;}
   const ambient=new THREE.HemisphereLight(0xd8eaff,0xa59b79,1),sun=new THREE.DirectionalLight(0xfff4df,3);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.bias=-.0003;sun.shadow.normalBias=.16;sun.shadow.radius=1.5;scene.add(ambient,sun,sun.target);
   // Worn paving and bare earth rather than campus lawns between the buildings.
@@ -208,7 +208,7 @@ export function createCbd(host){
     const gone=new Set();for(let i=volumes.length;i--;)if(volumes[i].district===d){gone.add(volumes[i].id);volumes.splice(i,1);}
     for(const [key,e] of entries)if(e.home===id){gone.add(key);entries.delete(key);}
     dropLabels(l=>l.home===id);if(gone.has(hovered))hovered=null;if(gone.has(selected))inspect(null);else paint();
-    if(built.site){traffic.setFleet('chapel',[]);release(service.group,true);chapel=service=null;for(const g of layers.life.children.filter(g=>/^Mamlaka Hill Chapel/.test(g.name))){release(g,true);g.removeFromParent();}for(const b of host.querySelectorAll('[data-chapel]'))b.remove();}
+    if(built.site){traffic.setFleet('chapel',[]);traffic.setFleet('wheel',[]);wheel=null;release(service.group,true);chapel=service=null;for(const g of layers.life.children.filter(g=>/^Mamlaka Hill Chapel/.test(g.name))){release(g,true);g.removeFromParent();}for(const b of host.querySelectorAll('[data-chapel]'))b.remove();}
     for(const g of Object.values(built.groups)){release(g,!!built.site);g.removeFromParent();}
     if(id==='upper-hill'){addStandIns();enhanceTree(layers.skyline);}
     liveExpress();view.invalidate();requestDraw();
@@ -231,6 +231,7 @@ export function createCbd(host){
         entries.set(id,{id,name:item.name,short:item.short||item.name,center,height,span,context:!lm,area:info.name,home:info.id,...(lm?{details:{name:item.name,rows:[['Area',info.name],['Primary use',item.use],['Location',item.volumes.length>1?item.volumes.length+' mapped outlines and parts':'Mapped outline'],['Map source','way '+item.ways.join(', ')+' · snapshot '+date],['Height',item.note||item.volumes.reduce((a,b)=>b.height>a.height?b:a).description],...(item.identity?[['Identity',item.identity]]:[]),['Architecture',item.text],['Model confidence',item.seen?'Outline mapped; façade read from the reference photograph, unseen sides assumed':'Outline mapped; façade illustrative']],notes:'',links:[...(item.photo?[['Reference photograph',commons(item.photo)]]:[]),['Source geometry','https://www.openstreetmap.org/way/'+item.ways[0]]]}}:{})});
         if(lm)addPlace(id,info.id);
       }});
+    if(built.park){wheel=built.park.createWheel();traffic.setFleet('wheel',[wheel],seenDistricts);}
     if(built.site){chapel=built.site;service=chapel.chapelService(traffic.coarse);traffic.setFleet('chapel',[service],()=>seenDistricts()&&service.group.visible);chapel.parkChapel(layers.life);const list=$('.cbd-districts [data-places="'+info.id+'"]'),title=document.createElement('div');title.className='panel-title';title.textContent='Chapel viewpoints';title.dataset.chapel='';list.append(title,...chapel.chapelViews.map(v=>{const b=document.createElement('button');b.className='camera-button';b.dataset.chapel='';b.textContent=v.name;b.onclick=()=>chapelView(v);return b;}));}
     outer.set(info.id,{info,d,built});for(const [name,{mid,big}] of built.names)addLabel(name,mid.x,3,mid.z,null,{near:big?(info.north?1500:900):300,road:true,district:true,home:info.id});
     for(const [name,kind,x,z] of d.places)addLabel(name,x,14,z,null,{near:['town','suburb'].includes(kind)?3600:1300,road:true,district:true,home:info.id});
@@ -327,7 +328,7 @@ export function createCbd(host){
     skyKit.sky.visible=el>-7&&!wet;const dusk=new THREE.Color(0x0b1626),fog=scene.userData.horizon&&el>-7?scene.userData.horizon.clone().lerp(dusk,night*.55):dusk.clone();if(wet)fog.setRGB(.012,.018,.028).lerp(new THREE.Color(.40,.44,.47),day);scene.background=fog.clone();scene.fog.color.copy(fog);haziness=wet?.00062:haze?.00055:.00014;clearAir();scene.environmentIntensity=mixNumber(.12,.42,day);
     ambient.color.copy(sky);ambient.groundColor.set(0x8c7a5c);ambient.intensity=mixNumber(1.15,wet?2.5:1.75,day);renderer.toneMappingExposure=mixNumber(1.5,.62,day)*(1+low*day*.22);
     view.setDaylight({direction,color:colour,intensity,sky,skyIntensity,night});traffic.setLighting(scene,ambient,{direction,color:colour,intensity});service?.setLighting({direction,color:colour,intensity,sky:sky.toArray(),fill:ambient.intensity});
-    if(lamps)lamps.glow.emissiveIntensity=night*4;for(const {built} of outer.values()){built.lamps.glow.emissiveIntensity=night*4;if(built.road){built.road.material.color.setScalar(wet?.55:1);built.road.material.roughness=wet?.16:.92;}}if(pools){pools.visible=night>.15;pools.material.uniforms.k.value=night*.3;}
+    wheel?.setNight(night);if(lamps)lamps.glow.emissiveIntensity=night*4;for(const {built} of outer.values()){built.lamps.glow.emissiveIntensity=night*4;if(built.road){built.road.material.color.setScalar(wet?.55:1);built.road.material.roughness=wet?.16:.92;}}if(pools){pools.visible=night>.15;pools.material.uniforms.k.value=night*.3;}
     if(roadMesh){roadMesh.material.color.setScalar(wet?.55:1);roadMesh.material.roughness=wet?.16:.92;roadMesh.material.envMapIntensity=wet?1.6:1;}rain.group.visible=wet;
     $('.campus-time').textContent=clockText(time);view.invalidate();requestDraw();
   }
