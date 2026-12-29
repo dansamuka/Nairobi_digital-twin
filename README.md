@@ -32,6 +32,10 @@ npm run check
 npm run build
 ```
 
+### Android
+
+The same build runs offline as an Android app; see [`docs/ANDROID.md`](docs/ANDROID.md).
+
 ## Viewer controls
 
 - **Places, Viewpoints, Tour** — fly to a landmark or a fixed view, or cycle through them.

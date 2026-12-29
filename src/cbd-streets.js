@@ -133,6 +133,8 @@ export function addStreets(group,plan,surfaces,crossings=nodes.filter(n=>n.tags.
   const worn=surfaces.base('asphalt');worn.color.setRGB(1.5,1.42,1.32);batch(group,alley,worn,'Mapped service lanes');
   batch(group,walk,surfaces.base('pavers'),'Mapped paths and illustrative street footways');batch(group,kerbs,surfaces.base('ivory',{color:0xb9b4a8}),'Illustrative kerbs');
   batch(group,paint,plain(0xd2ccb6,{roughness:.92}),'Illustrative edge lines');place(group,new THREE.BoxGeometry(),plain(0xe6dfca),[...marks,...zebra],'Lane lines, give-way lines and mapped crossings',false);
+  // The meshes now hold these shapes; the loose triangles behind them are far larger.
+  detail.corners=[];detail.pavement=[];detail.edges=[];detail.kerbs=[];plan.kerbs=[];
   return {road};
 }
 

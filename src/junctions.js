@@ -89,9 +89,12 @@ export function blend(index, p) {
   return { d, raw: near[0].d, near };
 }
 const CELL = .5, PAVED = 2.38;
+const cellId = (i, j) => (i + 40000) * 100000 + j + 40000;
+/** Made out here so that the test keeps only its cells, not the hundreds of megabytes of blended values beside them. */
+const cellTest = marked => p => marked.has(cellId(Math.floor(p.x / CELL), Math.floor(p.z / CELL)));
 /** Corner surfaces and outlines around every place where carriageways meet. */
 function* junctionShapes(roads, index, obstructed) {
-  const marked = new Set(), values = new Map(), id = (i, j) => (i + 40000) * 100000 + j + 40000, tris = [], pavement = [], lines = { paint: [], kerb: [] };
+  const marked = new Set(), values = new Map(), id = cellId, tris = [], pavement = [], lines = { paint: [], kerb: [] };
   const value = (i, j) => { const k = id(i, j); let v = values.get(k); if (!v) values.set(k, v = blend(index, { x: i * CELL, z: j * CELL })); return v; };
   for (const [road, r] of roads.entries()) { yield; for (const side of [-1, 1]) for (const p of march(offsetLine(r.route, side * r.width / 2), 1.5)) {
     const own = { x: p.uz, z: -p.ux }; if (!index.field(p).some(o => o.road !== road && o.past < 3.2 && o.d < 6.5 && Math.abs(own.x * o.z - own.z * o.x) > .16)) continue;
@@ -123,7 +126,7 @@ function* junctionShapes(roads, index, obstructed) {
       const step = line.filter((p, i) => i % 2 === 0 || i === line.length - 1); lines[name].push({ line: step.filter((p, i) => !i || hyp(p, step[i - 1]) > .1) });
     });
   }
-  return { tris, pavement, lines, marked: p => marked.has(id(Math.floor(p.x / CELL), Math.floor(p.z / CELL))) };
+  return { tris, pavement, lines, marked: cellTest(marked) };
 }
 
 /** Points every `step` metres with direction, for laying paint along a road. */
@@ -180,7 +183,7 @@ export function* roadDetailSteps(input, { obstructed = () => false } = {}) {
       const line = march(offsetLine(r.route, r.width * (j / lanes - .5)), 1); for (let i = 4; i + 3 < line.length && line[i].d < total - 3; i += 9) { const p = line[i + 1]; if (![line[i], p, line[i + 3]].some(crossed)) dashes.push({ x: p.x, z: p.z, angle: Math.atan2(p.ux, p.uz), length: 3 }); }
     }
   }
-  return { roads, corners: shapes.tris, pavement: shapes.pavement, marked: shapes.marked, edges, kerbs, dashes, stops, index };
+  return { roads, corners: shapes.tris, pavement: shapes.pavement, edges, kerbs, dashes, stops, index };
 }
 
 /** Flat strip along a line. */
