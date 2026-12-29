@@ -82,11 +82,12 @@ export function roundaboutRing(elements){
   }
   return equal(ring[0],ring.at(-1))?ring.slice(0,-1).map(([lon,lat])=>projectPoint(lon,lat)):[];
 }
-export function addPublicRealm({roads,foliage,landscape},plan,surfaces,obstacles,elements){
+export function addPublicRealm({roads,foliage,landscape},plan,surfaces,obstacles,elements,{furnitureOnly=false}={}){
   const asphalt=[],paved=[],dirt=[],deck=[],kerb=[],railing=[],paint=[],posts=[],pier=[],benchStone=[],benchWood=[],benchSteel=[],hedge=[],hulls=[],curbs=[],stoneKerbs=[],fences=[],walls=[],fencePosts=[];
-  const groundRoads=plan.routes.filter(r=>r.level==='ground'&&!r.path),surfacePaths=plan.routes.filter(r=>r.level==='ground'&&r.path);
+  // Another view may already draw the streets and only need what stands beside them.
+  const drawn=furnitureOnly?[]:plan.routes,groundRoads=drawn.filter(r=>r.level==='ground'&&!r.path),surfacePaths=plan.routes.filter(r=>r.level==='ground'&&r.path);
   const coverPolys=plan.roofs.filter(isRing).map(ringPoints),names=new Map();
-  const ring=roundaboutRing(elements);
+  const ring=furnitureOnly?[]:roundaboutRing(elements);
   // Ground roads are drawn together, so corners, kerbs and paint agree at junctions.
   const detail=roadDetails(groundRoads.map(({e,route,width})=>{const t=e.tags,painted=width>=5&&!!(t.lanes||t.junction==='roundabout');return {route,width,painted,kerb:width>=5&&!!t.name,lanes:Number(t.lanes)||(painted?2:1),oneway:t.oneway==='yes'||t.junction==='roundabout',name:t.name||''};}),{obstructed:p=>obstacles.some(o=>pointInPolygon(p,o))});
   for(const {route,width} of detail.roads)asphalt.push(mapUV(ribbon(route,width,.16,.06)));
@@ -102,7 +103,7 @@ export function addPublicRealm({roads,foliage,landscape},plan,surfaces,obstacles
     if(!best)continue;const angle=Math.atan2(best.b.x-best.a.x,best.b.z-best.a.z);
     for(let o=-best.r.width/2+.7;o<best.r.width/2-.4;o+=1.05)paint.push(item({x:q.x+Math.cos(angle)*o,z:q.z-Math.sin(angle)*o},.178,[.5,.012,3],angle));
   }
-  for(const r of plan.routes){
+  for(const r of drawn){
     const {e,route:mapped,level,path,width}=r,t=e.tags,route=level==='elevated'||!path?mapped:roundRoute(mapped,1.5);
     if(level==='below')continue; // tunnel paths are never drawn or populated above ground
     const elevated=level==='elevated',express=isExpressway(e),ramp=t.highway==='motorway_link';
@@ -174,7 +175,7 @@ export function addPublicRealm({roads,foliage,landscape},plan,surfaces,obstacles
     }
     if(t.name){const old=names.get(t.name);if(!old||old.len<total)names.set(t.name,{len:total,mid:route[Math.floor(route.length/2)],height:elevated?start+2:2});}
   }
-  for(const e of plan.areas)if(!isBelowGrade(e)){
+  for(const e of furnitureOnly?[]:plan.areas)if(!isBelowGrade(e)){
     const g=poly(ringPoints(e));g.translate(0,.205,0);paved.push(g);
   }
   // Median island inferred from the mapped roundabout ring, not a circular

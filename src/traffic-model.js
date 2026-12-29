@@ -19,16 +19,18 @@ export function buildNetwork(roads) {
   const uses = new Map(), edges = [], outs = new Map(), ins = new Map(), add = (m, k, e) => { if (!m.has(k)) m.set(k, []); m.get(k).push(e); };
   for (const { route } of roads) route.forEach((p, i) => { const k = key(p); if (i && k === key(route[i - 1])) return; uses.set(k, (uses.get(k) || 0) + (i && i < route.length - 1 ? 2 : 1)); });
   const edge = (points, road, lanes, offset) => {
-    const e = { id: edges.length, points: roundRoute(points), lanes, offset, from: key(points[0]), to: key(points.at(-1)), name: road.name || '', half: road.width / 2, ring: road.ring ?? /Round ?About/i.test(road.name || ''), service: !!road.service, speed: road.speed || (/Highway/.test(road.name) ? 12 : /University/.test(road.name) ? 9.5 : 7) };
+    const e = { id: edges.length, points: roundRoute(points), lanes, offset, from: key(points[0]), to: key(points.at(-1)), name: road.name || '', half: road.width / 2, ring: road.ring ?? /Round ?About/i.test(road.name || ''), service: !!road.service, crowd: 0, feeds: !!road.feeds, speed: road.speed || (/Highway/.test(road.name) ? 12 : /University/.test(road.name) ? 9.5 : 7) };
     e.length = measure(e.points).at(-1); edges.push(e); add(outs, e.from, e); add(ins, e.to, e); return e;
   };
+  // `queue` marks a road that is jammed: {gap: metres per vehicle, speed, toward: 'end' | 'start' | undefined for both}.
+  const jam = (e, road, back) => { const q = road.queue; if (q && (!q.toward || (q.toward === 'end') !== back)) { e.crowd = q.gap; e.speed = Math.min(e.speed, q.speed); } };
   for (const road of roads) {
     const total = Math.max(1, road.lanes || Math.round(road.width / 3.2)), w = road.width; let run = [road.route[0]];
     for (let i = 1; i < road.route.length; i++) {
       run.push(road.route[i]); if (i < road.route.length - 1 && uses.get(key(road.route[i])) < 3) continue;
       if (key(run[0]) !== key(run.at(-1))) {
-        if (road.oneway) edge(run, road, total, l => (l + .5) * w / total - w / 2);
-        else { const each = Math.max(1, Math.floor(total / 2)), offset = l => -w / 2 + (l + .5) * w / 2 / each, a = edge(run, road, each, offset), b = edge([...run].reverse(), road, each, offset); a.twin = b; b.twin = a; } // drive on the left
+        if (road.oneway) jam(edge(run, road, total, l => (l + .5) * w / total - w / 2), road, false);
+        else { const each = Math.max(1, Math.floor(total / 2)), offset = l => -w / 2 + (l + .5) * w / 2 / each, a = edge(run, road, each, offset), b = edge([...run].reverse(), road, each, offset); a.twin = b; b.twin = a; jam(a, road, false); jam(b, road, true); } // drive on the left
       }
       run = [road.route[i]];
     }
@@ -81,20 +83,26 @@ export function buildNetwork(roads) {
 }
 
 export class TrafficModel {
-  constructor(roads, { limit = 130, placements = [], visitors = 0, random = seededRandom(311) } = {}) {
+  constructor(roads, { limit = 130, placements = [], visitors = 0, queue = 0, random = seededRandom(311) } = {}) {
     Object.assign(this, buildNetwork(roads)); this.random = random; this.vehicles = []; this.removed = 0; this.capacity = Infinity;
     /** People standing on a carriageway; drivers stop for them. */
     this.walkers = [];
     const lanes = this.segments.filter(s => !s.link && !s.edge.service), total = lanes.reduce((s, l) => s + l.length, 0), spacing = Math.max(26, total / limit); let carry = random() * spacing;
     for (const lane of lanes) { let s = carry; for (; s < lane.length - 4; s += spacing * (.6 + random() * .8)) if (s > 3 && this.vehicles.length < limit) { const n = this.vehicles.length, kind = n % 5 === 2 ? 'matatu' : n % 9 === 4 ? 'boda' : 'car'; this.vehicles.push(this.place({ kind, ...kinds[kind], id: n, taste: .88 + random() * .24 }, lane, s)); } carry = Math.max(0, s - lane.length); }
+    // Queues: jammed lanes are filled bumper to bumper, up to `queue` vehicles.
+    const full = lanes.filter(l => l.edge.crowd), room = full.reduce((s, l) => s + l.length / l.edge.crowd, 0), stretch = Math.max(1, room / (queue || 1));
+    if (queue) for (const lane of full) { this.vehicles = this.vehicles.filter(v => v.seg !== lane); }
+    this.vehicles.forEach((v, i) => { v.id = i; });
+    if (queue) for (const lane of full) for (let s = 4 + random() * 3; s < lane.length - 4; s += lane.edge.crowd * stretch * (.8 + random() * .4)) { const n = this.vehicles.length, kind = n % 4 === 1 ? 'matatu' : n % 11 === 4 ? 'boda' : 'car'; this.vehicles.push(this.place({ kind, ...kinds[kind], id: n, taste: .88 + random() * .24, queued: true }, lane, s)); }
+    this.stretch = stretch; this.clock = 0;
     const ring = this.edges.filter(e => e.ring); this.ringRoom = Math.max(3, Math.floor(ring.reduce((s, e) => s + e.length * e.lanes, 0) / +16));
     this.entries = this.edges.filter(e => e.entry && e.length > 12); if (!this.entries.length) this.entries = this.edges;
     // Visitors drive in, park for a while and leave again.
     this.bays = visitors ? findBays(this.segments, placements, { count: Math.round(visitors * 1.6) }) : []; const cars = this.bays.length ? visitors : 0;
     for (let i = 0; i < cars; i++) { const v = { kind: 'car', ...kinds.car, id: this.vehicles.length, taste: .88 + random() * .2, visitor: true, active: false, route: [], trail: [], grants: new Set(), born: 0, v: 0, s: 0, wait: 0, idle: 0, gone: 0, seg: lanes[0] }; this.vehicles.push(v); const bay = this.bays[i]; if (bay && i < cars * .55) { bay.by = v; Object.assign(v, { active: true, born: 9, trip: { bay, stage: 'parked', time: 4 + random() * 95 }, curve: bay.enter[0].curve, along: bay.enter[0].curve.length }); } }
-    for (let i = 0; i < 400; i++) this.update(.1);
+    for (let i = 0; i < (queue ? 160 : 400); i++) this.update(.1);
   }
-  place(v, seg, s) { Object.assign(v, { seg, s, v: seg.edge.speed * .5, route: [], trail: [], grants: new Set(), active: true, curve: null, born: 0, wait: 0, idle: 0, gone: 0 }); this.plan(v); return v; }
+  place(v, seg, s) { Object.assign(v, { seg, s, v: seg.edge.speed * (seg.edge.speed > 20 ? .9 : .5), route: [], trail: [], grants: new Set(), active: true, curve: null, born: 0, wait: 0, idle: 0, gone: 0 }); this.plan(v); return v; }
   /** Decide the way ahead early enough to be in the right place for it. */
   plan(v, reach = 60) {
     let ahead = v.seg.length - v.s; for (const s of v.route) ahead += s.length;
@@ -142,7 +150,7 @@ export class TrafficModel {
     for (const s of chain) { s.holders.add(v); v.grants.add(s); } return true;
   }
   update(dt) {
-    dt = Math.min(.12, dt); for (const s of this.segments) s.users.length = 0;
+    dt = Math.min(.12, dt); this.clock += dt; for (const s of this.segments) s.users.length = 0;
     const live = this.vehicles.filter(v => v.active && !v.curve);
     this.blocks = [...this.walkers]; for (const v of this.vehicles) if (v.active && v.curve && v.trip.stage !== 'parked') { const p = this.pose(v); for (const k of [-1.7, 0, 1.7]) this.blocks.push({ x: p.x + Math.sin(p.angle) * k, z: p.z + Math.cos(p.angle) * k }); }
     for (const v of live) v.seg.users.push(v);
@@ -168,6 +176,8 @@ export class TrafficModel {
       if (v.stop + 1.3 < gap) { gap = Math.max(.02, v.stop + 1.3); speed = 0; }
       // Slow down before a bend rather than in it.
       let wish = (v.seg.edge || v.seg.to.edge).speed * v.pace * v.taste, from = v.s, seg = v.seg, k = 0;
+      // A jam creeps in waves that travel back along the queue.
+      if (v.seg.edge?.crowd) wish *= .35 + .65 * (.5 + .5 * Math.sin(v.s * .045 + this.clock * .22 + v.seg.edge.id));
       for (let d = 0; d < v.v * v.v / 3 + 5; d += 2.5) { let s = from + d; while (s > seg.length && k < v.route.length) { from -= seg.length; s -= seg.length; seg = v.route[k++]; } if (s > seg.length) break; const lim = seg.limit[Math.min(seg.limit.length - 1, Math.round(s / seg.length * (seg.limit.length - 1)))]; wish = Math.min(wish, Math.sqrt(lim * lim + 3 * d)); }
       // Slow to the turning point for the chosen bay, and turn in when nobody is in the way.
       if (v.trip?.stage === 'in' && v.seg === v.trip.use.lane) { const d = v.trip.use.s - v.s; if (d < .12) { v.v = 0; v.born += dt; v.wait += dt; if (this.free(v, v.trip.use)) { Object.assign(v, { curve: v.trip.use.curve, along: 0, wait: 0 }); v.trip.stage = 'parking'; for (const s of [...v.grants]) this.release(v, s); } else if (v.wait > 90) this.drop(v); continue; } wish = Math.min(wish, .25 + Math.sqrt(2.2 * d)); }
@@ -177,7 +187,8 @@ export class TrafficModel {
       while (v.s >= v.seg.length) { const next = v.route.shift(); if (!next) { v.active = false; break; } v.s -= v.seg.length; v.trail.unshift(v.seg); v.trail.length = Math.min(3, v.trail.length); v.seg = next; }
       // The junction is free again once the back of the vehicle has left it.
       for (const s of [...v.grants]) { const i = v.trail.indexOf(s); if (i < 0) { if (s !== v.seg && !v.route.includes(s)) this.release(v, s); continue; } let past = v.s; for (let j = 0; j < i; j++) past += v.trail[j].length; if (past > v.length / 2 + .4) this.release(v, s); }
-      if (v.wait > 90 || v.id >= this.capacity) { v.gone += dt; if (v.gone > .8) { v.active = false; if (v.id < this.capacity) this.removed++; } } else v.gone = 0;
+      // Someone still stuck at the front of a queue after a minute and a half leaves; those behind only wait their turn.
+      if (v.wait > 90 && !(v.queued && v.seg.edge && v.seg.users.some(u => u !== v && u.s > v.s)) || v.id >= this.capacity) { v.gone += dt; if (v.gone > .8) { v.active = false; if (v.id < this.capacity) this.removed++; } } else v.gone = 0;
       if (!v.active) this.drop(v); else this.plan(v);
     }
   }
@@ -212,7 +223,7 @@ export class TrafficModel {
   }
   spawn(v) {
     if (v.id >= this.capacity) return; if (v.visitor) { this.visit(v); return; }
-    const e = this.entries[Math.floor(this.random() * this.entries.length)], lane = e.track[Math.floor(this.random() * e.lanes)];
-    if (lane.users.some(u => u.s < 16) || lane.users.length > lane.length / 24) return; this.place(v, lane, v.length * .3); lane.users.push(v);
+    const jammed = v.queued ? this.jammed ??= this.entries.filter(e => e.crowd || e.feeds) : [], pool = jammed.length ? jammed : this.entries, e = pool[Math.floor(this.random() * pool.length)], lane = e.track[Math.floor(this.random() * e.lanes)];
+    if (lane.users.some(u => u.s < (v.queued && e.feeds || e.crowd ? 9 : 16)) || lane.users.length > lane.length / (e.crowd ? e.crowd * this.stretch : v.queued && e.feeds ? 13 : 24)) return; this.place(v, lane, v.length * .3); lane.users.push(v);
   }
 }

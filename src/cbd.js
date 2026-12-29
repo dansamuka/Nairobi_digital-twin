@@ -16,8 +16,12 @@ import {buildKiccFloor} from './cbd-interior-kicc.js';
 import {solarPosition} from './solar.js';
 import {addUpperHill} from './upper-hill.js';
 import {addLandmark,profiles} from './cbd-landmarks.js';
-import {createObstacles,streetPlan,addGround,addStreets,addElevated,addRailway,addLamps,addFrontages,serviceDrives,parkTrees,carriesTraffic,place} from './cbd-streets.js';
-import {cbdSnapshot,cbdPlan,contextBuildings,landmarks,resolveLandmark,neighbourRings,heightLabel,streets,nodes,bounds,centroid,inside,sourceUrl,project,unproject} from './cbd-spatial.js';
+import {addCampus,campusLife,footbridgeOutline,footbridgeRoute,treeClear} from './campus-in-cbd.js';
+import {describeCampusBuilding} from './campus-buildings.js';
+import {campusInteriors,interiorSources} from './campus-interior-data.js';
+import {buildInteriorFloor} from './campus-interior-mesh.js';
+import {createObstacles,streetPlan,addGround,addStreets,addElevated,addRailway,addLamps,addFrontages,serviceDrives,parkTrees,trafficRoads,expressRoads,place} from './cbd-streets.js';
+import {cbdSnapshot,cbdPlan,contextBuildings,campusSolids,landmarks,resolveLandmark,neighbourRings,heightLabel,streets,nodes,bounds,centroid,inside,sourceUrl,project,unproject} from './cbd-spatial.js';
 import manifest from '../data/source_manifest.json' with {type:'json'};
 import cameras from '../data/camera_presets.json' with {type:'json'};
 import './campus-interiors.css';
@@ -72,7 +76,7 @@ export function createCbd(host){
   const layers=Object.fromEntries(['landscape','buildings','roads','express','foliage','life','underground','skyline'].map(k=>[k,new THREE.Group()]));layers.underground.visible=false;scene.add(...Object.values(layers));
   const traffic=createTrafficLayer({isActive:()=>active&&!interior.active});
   const view=createProgressiveRenderer({renderer,scene,camera,sun,controls,onPresent:placeLabels,maxShadow:1000,overlay:traffic.scene});traffic.attach(view);
-  const interior=createInteriorView(host,camera,controls,renderer,{interiors:cbdInteriors,sources:cbdInteriorSources,buildFloor:buildKiccFloor,
+  const interior=createInteriorView(host,camera,controls,renderer,{interiors:{...cbdInteriors,...campusInteriors},sources:{...cbdInteriorSources,...interiorSources},buildFloor:(id,...rest)=>id==='kicc'?buildKiccFloor(id,...rest):buildInteriorFloor(id,...rest),
     onEnter(){stopTour();controls.setMode('orbit');view.setEnabled(false);},onExit(){controls.setMode('earth');view.setEnabled(active);view.invalidate();requestDraw();traffic.run();},redraw:requestDraw});
   const labelPane=document.createElement('div');labelPane.className='campus-labels';viewport.append(labelPane);
   const labels=[],entries=new Map(),volumes=[],listButtons=new Map();
@@ -115,32 +119,33 @@ export function createCbd(host){
   function links(list){inspector.querySelector('.campus-links').replaceChildren(...list.map(([text,url])=>{const a=document.createElement('a');a.textContent=text;a.href=url;a.target='_blank';a.rel='noopener noreferrer';return a;}));}
   const commons=file=>'https://commons.wikimedia.org/wiki/'+encodeURIComponent(file.replace(/ /g,'_')).replace(/%3A/g,':');
   function describe(v){ // an unlisted mapped building
-    const t=v.b.e.tags,b=v.b;return {name:b.name||'Unnamed building',rows:[['Use',uses[t.amenity]||uses[t.building]||'Mapped building'],['Location','Mapped outline'],['Map source',(b.id>0?'way '+b.id:'extract without an ID')+' · snapshot '+cbdSnapshot.metadata.extracted],['Height',heightLabel(b.by,b.height,b.e)],...(b.base?[['Base','Starts '+Math.round(b.base)+' m up']]:[]),...(b.note?[['Audit',b.note]]:[]),...(t.start_date?[['Built',t.start_date+' · OSM reported']]:[])],
+    const t=v.b.e.tags,b=v.b;return {name:b.name||'Unnamed building',rows:[['Use',uses[t.amenity]||uses[t.building]||'Mapped building'],['Location','Mapped outline'],['Map source',(b.id>0?'way '+b.id:'extract without an ID')+' · snapshot '+cbdSnapshot.metadata.extracted],['Height',b.description||heightLabel(b.by,b.height,b.e)],...(b.base?[['Base','Starts '+Math.round(b.base)+' m up']]:[]),...(b.note?[['Audit',b.note]]:[]),...(t.start_date?[['Built',t.start_date+' · OSM reported']]:[])],
       notes:'Drawn from its mapped outline. Windows, colours, shopfronts and roof details are illustrative unless tagged in the source.',links:[['Source geometry',sourceUrl(b.e)]]};
   }
   function inspect(id){
     selected=id;paint();inspector.classList.toggle('hidden',!id);if(!id)return;
     const e=entries.get(id),v=volumes.find(v=>v.id===id),d=e?.details||describe(v);
     inspector.querySelector('h2').textContent=d.name;rows(d.rows);inspector.querySelector('p').textContent=d.notes;links(d.links);
-    enter.hidden=!cbdInteriors[id];enter.onclick=enter.hidden?null:()=>interior.open(id,enter);
+    const inside={'osm-1408833838':'towers','osm-125224209':'civil','osm-248966938':'civil'}[id]||id;
+    enter.hidden=!cbdInteriors[inside]&&!campusInteriors[inside];enter.onclick=enter.hidden?null:()=>interior.open(inside,enter,id==='osm-248966938'?'LAB':undefined);
   }
   inspector.querySelector('button').onclick=()=>inspect(null);
 
   // ------------------------------------------------------ building the city
   function register(id,points,y0,y1,b,extra={}){volumes.push({id,points,y0,y1,box:bounds(points),b,...extra});}
-  const context=contextBuildings(),records=new Map(manifest.landmarks.map(l=>[l.id,l]));
+  const context=contextBuildings(),campus=campusSolids(),records=new Map(manifest.landmarks.map(l=>[l.id,l]));
   function buildBuildings(){
     for(const lm of landmarks){
       const r=resolveLandmark(lm);addLandmark(layers.buildings,lm,r,neighbourRings(lm,context),surfaces);
-      const tops={kicc:[105,27,15],city_hall:[14,38],holy_family:[22,48,8]}[lm.id]||[lm.height];
+      const tops={kicc:[105,27,15],city_hall:[14,50.3],holy_family:[23.6,61,8]}[lm.id]||[lm.height];
       if(lm.id==='im_bank_tower'){register(lm.id,r.rings[0],0,20);register(lm.id,r.parts[1410721844],20,82);}
       else if(lm.id==='teleposta'){register(lm.id,r.parts[1189974689],0,19);register(lm.id,r.parts[1189974690],0,25.5);register(lm.id,r.parts[1189974687],4,120);}
       else if(lm.id==='hilton'){register(lm.id,r.rings[0],0,16);register(lm.id,r.parts[239055333],16,80);}
       else if(lm.id==='kicc'){register(lm.id,r.rings[0],0,7);register(lm.id,r.parts[123414928],7,105);register(lm.id,r.rings[1],0,27);register(lm.id,r.rings[2],0,15);}
       else r.rings.forEach((ring,i)=>register(lm.id,ring,0,tops[i]||lm.height));
-      const p=profiles[lm.id],m=records.get(lm.id),top={kicc:112,parliament:48,city_hall:22,holy_family:28,teleposta:168}[lm.id]||lm.height+6;
+      const p=profiles[lm.id],m=records.get(lm.id),top={kicc:112,parliament:54,city_hall:56,holy_family:66,teleposta:168}[lm.id]||lm.height+6;
       const at=lm.id==='kicc'?centroid(r.parts[123414928]):r.center;
-      entries.set(lm.id,{id:lm.id,name:lm.name,short:lm.short,center:at,height:lm.height,details:{name:lm.name,rows:[['Primary use',lm.use],['Era / context',lm.era],['Location',lm.ways.length>1?lm.ways.length+' mapped outlines':'Mapped outline'],['Map source','way '+lm.ways.join(', ')+' · snapshot '+cbdSnapshot.metadata.extracted],['Height',heightLabel(lm.basis,lm.height,r.source)],['Architecture',p.summary],['Model confidence',p.confidence]],
+      entries.set(lm.id,{id:lm.id,name:lm.name,short:lm.short,center:at,height:lm.height,details:{name:lm.name,rows:[['Primary use',lm.use],['Era / context',lm.era],['Location',lm.ways.length>1?lm.ways.length+' mapped outlines':'Mapped outline'],['Map source','way '+lm.ways.join(', ')+' · snapshot '+cbdSnapshot.metadata.extracted],['Height',lm.heightNote||heightLabel(lm.basis,lm.height,r.source)],...(lm.faces?[['Main front',lm.faces]]:[]),['Architecture',p.summary],['Model confidence',p.confidence]],
         notes:m?.notes||'',links:[...(lm.photo?[['Reference photograph',commons(lm.photo)]]:[]),['Source geometry',sourceUrl(r.source)],...(m?.sources||[]).filter(s=>/^https:/.test(s)&&!s.endsWith('openstreetmap.org/')).slice(0,2).map((s,i)=>[i?'Second reference':'Landmark reference',s])]}});
       addLabel(lm.short,at.x,top,at.z,()=>inspect(lm.id));
     }
@@ -164,35 +169,48 @@ export function createCbd(host){
       if(['britam_tower','uap_tower'].includes(l.id))addLabel(l.canonical_name,l.local_x_m,b.max.y+8,l.local_z_m,()=>inspect(l.id));
     }
   }
-  let obstacleRings=[],mapped=null,plan=null,parkingSpots=null,parkingDrives=null,obstacles=null,lamps=null,roadMesh=null,pools=null,ground=null;
+  // The campus arrives as its own detailed models; outlines serve picking and collision.
+  let campusEntries=null;
+  function buildCampus(){
+    const built=addCampus(layers,surfaces);campusEntries=built.entries;
+    for(const b of campus)register(b.id,b.points,b.base,b.height,{...b,id:b.e.id});
+    for(const [id,e] of built.entries){
+      if(id==='university-bridge')register(id,footbridgeOutline,5.6,7.6);
+      const d=describeCampusBuilding(id,e);entries.set(id,{id,name:e.lm.name,short:e.lm.short,center:e.center,height:e.lm.height||(id==='university-bridge'?16:6),context:e.confidence==='context',campus:true,details:d});
+    }
+    for(const l of built.labels){const e=entries.get(l.id);addLabel(l.name,l.x,l.y,l.z,()=>inspect(l.id),{near:e.context?420:e.height>40?Infinity:1500});}
+  }
+  let obstacleRings=[],mapped=null,plan=null,parkingSpots=null,parkingDrives=null,obstacles=null,lamps=null,roadMesh=null,pools=null,ground=null,deck=null;
   function buildStreets(){
-    mapped=streets();const rings=obstacleRings=[...context.filter(b=>!b.roof&&b.base<4).map(b=>b.points),...landmarks.flatMap(l=>resolveLandmark(l).rings)];obstacles=createObstacles(rings);plan=streetPlan(mapped,obstacles);
-    ground=addGround(layers.landscape,surfaces);roadMesh=addStreets(layers.roads,plan,surfaces).road;addElevated(layers.express,mapped.raised,mapped.roads,obstacles,surfaces);addRailway(layers.landscape,surfaces);lamps=addLamps(layers.roads,plan,obstacles);addFrontages(layers.buildings,context,plan);
+    mapped=streets();const rings=obstacleRings=[...context.filter(b=>!b.roof&&b.base<4).map(b=>b.points),...landmarks.flatMap(l=>resolveLandmark(l).rings),...campus.filter(b=>!b.roof&&b.base<4).map(b=>b.points)];obstacles=createObstacles(rings);plan=streetPlan(mapped,obstacles);
+    ground=addGround(layers.landscape,surfaces);roadMesh=addStreets(layers.roads,plan,surfaces).road;deck=addElevated(layers.express,mapped.raised,mapped.roads,obstacles,surfaces);addRailway(layers.landscape,surfaces);lamps=addLamps(layers.roads,plan,obstacles);addFrontages(layers.buildings,context,plan);
     // Warm pools under the lamps, only drawn after dark.
     {const heads=[];layers.roads.traverse(o=>{if(o.name==='Lamp heads'){const m=new THREE.Matrix4(),p=new THREE.Vector3();for(let i=0;i<o.count;i++){o.getMatrixAt(i,m);p.setFromMatrixPosition(m);heads.push({x:p.x,y:.3,z:p.z,s:[9,1,9]});}}});
       pools=place(layers.roads,new THREE.CircleGeometry(1,24).rotateX(-Math.PI/2),new THREE.ShaderMaterial({transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,uniforms:{k:{value:0}},vertexShader:'varying vec2 q; void main(){ q=position.xz; gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.); }',fragmentShader:'varying vec2 q; uniform float k; void main(){ float d=1.-min(1.,length(q)); gl_FragColor=vec4(vec3(1.,.68,.36)*d*d*k,1.); }'}),heads,'Lamplight',false);if(pools){pools.castShadow=pools.receiveShadow=false;pools.visible=false;}}
     for(const r of mapped.below){const g=new THREE.BufferGeometry().setFromPoints(r.route.map(p=>new THREE.Vector3(p.x,.5,p.z))),l=new THREE.Line(g,new THREE.LineDashedMaterial({color:0xe9bb61,dashSize:2.7,gapSize:1.8,transparent:true,opacity:.85,depthTest:false}));l.computeLineDistances();l.renderOrder=20;layers.underground.add(l);}
     // Mapped trees, then spaced planting inside mapped parks and woods.
-    const routes=[...mapped.roads,...mapped.paths],trees=nodes.filter(n=>n.tags.natural==='tree').map(n=>({x:n.x,z:n.z})).filter(p=>!obstacles.hit(p)),spaced=parkTrees(ground,routes,obstacles);
+    const routes=[...mapped.roads,...mapped.paths],trees=nodes.filter(n=>n.tags.natural==='tree').map(n=>({x:n.x,z:n.z})).filter(p=>!obstacles.hit(p)&&treeClear(p)),spaced=parkTrees(ground,routes,obstacles);
     buildTrees(layers.foliage,trees,{seed:427,cards:150});if(spaced.length)buildTrees(layers.foliage,spaced,{seed:91,cards:80});
     const named=new Map();for(const r of mapped.roads){if(!r.name)continue;const L=r.route.slice(1).reduce((s,p,i)=>s+Math.hypot(p.x-r.route[i].x,p.z-r.route[i].z),0),o=named.get(r.name);if(!o||o.L<L)named.set(r.name,{L,mid:r.route[Math.floor(r.route.length/2)],big:['trunk','secondary'].includes(r.e.tags.highway)});}
     for(const [name,{mid,big}] of named)addLabel(name,mid.x,3,mid.z,null,{near:big?1100:330,road:true});for(const p of ground.parks)if(p.name){const c=centroid(p.pts);addLabel(p.name,c.x,9,c.z,null,{near:1500});}
     populate();enhanceTree(scene);
     const s=cbdPlan.summary,by=s.heights;$('.campus-source').textContent='OSM snapshot · '+cbdSnapshot.metadata.extracted;$('.campus-source').dataset.mode='snapshot';
-    $('.campus-confidence').textContent=`${landmarks.length} landmarks on mapped outlines and ${context.length} surrounding buildings and parts, ${entries.size-landmarks.length-4} of them named. Heights: ${by.osm} reported, ${by.levels} from storeys, ${by.photo} from photographs, ${by.estimate} estimated from plot size and neighbours. The outline audit cleared ${s.overlappingPairsBefore} overlapping pairs. ${mapped.roads.length} street and lane sections, ${mapped.paths.length} paths and ${trees.length} mapped trees; ${spaced.length} more trees are spaced within mapped parks. Kerbs, street footways, ${lamps.count} lamps, shopfronts, vehicles and people are illustrative. Upper Hill towers stand at recorded points only.`;
+    $('.campus-confidence').textContent=`${landmarks.length} landmarks on mapped outlines and ${context.length} surrounding buildings and parts, ${context.filter(b=>b.name).length} of them named. Heights: ${by.osm} reported, ${by.levels} from storeys, ${by.photo} from photographs, ${by.estimate} estimated from plot size and neighbours. The outline audit cleared ${s.overlappingPairsBefore} overlapping pairs. ${mapped.roads.length} street and lane sections, ${mapped.paths.length} paths and ${trees.length} mapped trees; ${spaced.length} more trees are spaced within mapped parks. Kerbs, street footways, ${lamps.count} lamps, shopfronts, vehicles and people are illustrative. The UoN Main Campus section uses the campus tab’s own models (${campus.length} outlines). Queues on Uhuru Highway and at roundabouts are illustrative. Upper Hill towers stand at recorded points only.`;
     lighting();view.invalidate();requestDraw();
   }
   function clearLife(){layers.life.traverse(o=>{o.geometry?.dispose();for(const m of [o.material].flat())m?.dispose?.();});layers.life.clear();}
   function populate(){
-    const k=Number($('.cbd-activity').value)/100,roads=mapped.roads.filter(carriesTraffic).map(r=>({...r,speed:r.e.tags.highway==='trunk'?11:r.e.tags.highway==='secondary'?8.5:6.5})),square=project([36.82225,-1.28795]);
+    const k=Number($('.cbd-activity').value)/100,roads=trafficRoads(mapped.roads),grounds=campusLife(campusEntries),square=project([36.82225,-1.28795]);
     // Some mapped car-park bays belong to moving cars; the rest hold cars that stay put.
     if(!parkingSpots){const lots=ground.lots.map(l=>l.pts),near=lots.map(bounds);
       parkingSpots=parkingPlacements(lots,near.flatMap(a=>obstacleRings.filter(r=>{const b=bounds(r);return a[0]<b[1]&&a[1]>b[0]&&a[2]<b[3]&&a[3]>b[2];})),[...mapped.roads,...mapped.paths].filter(r=>{const b=bounds(r.route);return near.some(a=>a[0]<b[1]+6&&a[1]>b[0]-6&&a[2]<b[3]+6&&a[3]>b[2]-6);}));
       parkingDrives=serviceDrives(mapped.roads,lots);}
-    traffic.setRoads(k?[...roads,...parkingDrives]:[],Math.round(260*k),{placements:parkingSpots,visitors:Math.round(60*k)});
-    const bays=(k&&traffic.model?.bays)||[];clearLife();addCampusLife(layers.life,{roads:[],service:[],paths:[],parking:[],obstacles:[],parked:parkingSpots.filter(p=>!inTheWay(bays,p)),bays});enhanceTree(layers.life);
-    const spots=[[-20,-30,4],[6,-12,3],[-34,10,5],[22,8,3],[-8,34,4],[30,-26,2]].map(([x,z,n])=>({x:square.x+x,z:square.z+z,n})).filter(p=>!obstacles.hit(p)&&!plan.covered(p));
-    if(k)traffic.setPeople([...plan.footways,...mapped.paths.filter(p=>p.e.tags.highway!=='steps')],Math.round(1100*k),{camera,focus:{...square,r:260,weight:4},gatherings:spots,blocked:obstacles.hit,onRoad:plan.covered});else traffic.setPeople([],0);
+    traffic.setRoads(k?[...roads,...parkingDrives]:[],Math.round(260*k),{placements:parkingSpots,visitors:Math.round(60*k),queue:Math.round(1500*k)});
+    // The Expressway runs free, several times faster than the streets below it.
+    traffic.setFlyover(k?expressRoads(mapped.raised):[],Math.round(150*k),deck.level);
+    const bays=(k&&traffic.model?.bays)||[];clearLife();addCampusLife(layers.life,{roads:[],service:[],paths:[],parking:[],obstacles:[],parked:[...parkingSpots,...grounds.parked].filter(p=>!inTheWay(bays,p)),bays});enhanceTree(layers.life);
+    const spots=[[-20,-30,4],[6,-12,3],[-34,10,5],[22,8,3],[-8,34,4],[30,-26,2]].map(([x,z,n])=>({x:square.x+x,z:square.z+z,n})).concat(grounds.gatherings).filter(p=>!obstacles.hit(p)&&!plan.covered(p));
+    if(k)traffic.setPeople([footbridgeRoute(),...grounds.lawn,...plan.footways,...mapped.paths.filter(p=>p.e.tags.highway!=='steps')],Math.round(1100*k),{camera,focus:{...square,r:260,weight:4},gatherings:spots,blocked:obstacles.hit,onRoad:plan.covered});else traffic.setPeople([],0);
   }
 
   // -------------------------------------------------- light and weather
@@ -214,7 +232,7 @@ export function createCbd(host){
   }
 
   // --------------------------------------------------------- moving about
-  function goTo(id,fly=true){const e=entries.get(id);if(!e)return;inspect(id);const h=e.height,d=Math.max(e.context?52:70,h*1.45+22),{x,z}=e.center,side={parliament:[1,.2],holy_family:[-.2,1],nairobi_station:[-.5,-.95],supreme_court:[-1,.35],city_hall:[.45,1],national_archives:[-1,.2],im_bank_tower:[.8,.75]}[id]||[-.62,.82],l=Math.hypot(...side);
+  function goTo(id,fly=true){const e=entries.get(id);if(!e)return;inspect(id);const h=e.height,d=Math.max(e.context?52:70,h*1.45+22),{x,z}=e.center,side={parliament:[1,.2],holy_family:[-1,.35],nairobi_station:[-.5,-.95],supreme_court:[-1,.35],city_hall:[.45,1],national_archives:[-1,.2],im_bank_tower:[.8,.75]}[id]||[-.62,.82],l=Math.hypot(...side);
     controls.flyTo(new THREE.Vector3(x+side[0]/l*d,h*.55+d*.34,z+side[1]/l*d),new THREE.Vector3(x,h*.42,z),fly?{}:{duration:0});requestDraw();}
   function goHome(fly=true){controls.flyTo(new THREE.Vector3(-430,265,560),new THREE.Vector3(-20,28,-30),fly?{}:{duration:0});requestDraw();}
   const poses=cameras.presets.map(p=>{const a=project(p.anchor_wgs84),targets=p.target_ids.map(id=>entriesCentre(id)).filter(Boolean),t=new THREE.Vector3(targets.reduce((s,q)=>s+q.x,0)/targets.length,p.look_height_m??30,targets.reduce((s,q)=>s+q.z,0)/targets.length);return {name:p.name,eye:new THREE.Vector3(a.x,p.eye_height_m,a.z),target:t};});
@@ -238,12 +256,12 @@ export function createCbd(host){
   $('.campus-light').oninput=relight;$('.cbd-weather').onchange=relight;$('.cbd-activity').oninput=e=>{$('.cbd-density').textContent=e.target.value+'%';};$('.cbd-activity').onchange=()=>{if(mapped){populate();lighting();}};
   $('.cbd-quality').onchange=e=>{const q=qualities[e.target.value];renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,q.dpr));sun.shadow.mapSize.set(q.shadow,q.shadow);sun.shadow.map?.dispose();sun.shadow.map=null;view.setLimit(q.limit);view.invalidate();resize();};
   $('.clean-toggle').onclick=e=>{const on=host.classList.toggle('clean-view');e.currentTarget.textContent=on?'Show panels':'Hide panels';e.currentTarget.setAttribute('aria-pressed',String(on));requestDraw();};
-  buildBuildings();
+  buildBuildings();buildCampus();
   for(const e of entries.values()){if(e.context)continue;const b=document.createElement('button');b.className='camera-button';b.textContent=e.name;b.onclick=()=>{stopTour();goTo(e.id);};$('.campus-list').append(b);listButtons.set(e.id,b);}
   createPanels(shell,()=>requestDraw());const hud=createEarthHud(shell,viewport,controls,{home:()=>{stopTour();inspect(null);goHome();},unproject});
   goHome(false);lighting();
   // Buildings show first; streets, trees and traffic follow a moment later.
   setTimeout(buildStreets,60);
   if(import.meta.env?.DEV||globalThis.__twinDebug)globalThis.twin={controls,camera,traffic,view,scene,THREE,layers,volumes,entries,lighting,goTo,interior,ready:()=>!!plan};
-  return {goTo,places:()=>[...entries.values()].map(({id,name,short})=>({id,name,short})),setActive(value){active=value;view.setEnabled(value&&!interior.active);if(value){resize();hud.refresh();traffic.run();}else{stopTour();controls.stop();}}};
+  return {goTo,places:()=>[...entries.values()].filter(e=>!e.campus).map(({id,name,short})=>({id,name,short})),setActive(value){active=value;view.setEnabled(value&&!interior.active);if(value){resize();hud.refresh();traffic.run();}else{stopTour();controls.stop();}}};
 }

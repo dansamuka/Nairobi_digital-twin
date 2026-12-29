@@ -2,13 +2,13 @@
 // landmark model is sampled face by face against its neighbours and the carriageways.
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import {contextBuildings,landmarks,resolveLandmark,neighbourRings,bounds,inside,streets,cbdPlan} from '../src/cbd-spatial.js';
+import {contextBuildings,campusSolids,landmarks,resolveLandmark,neighbourRings,bounds,inside,streets,cbdPlan} from '../src/cbd-spatial.js';
 import {addLandmark} from '../src/cbd-landmarks.js';
 import {createCampusMaterials} from '../src/campus-visuals.js';
 import {createObstacles,isStreet} from '../src/cbd-streets.js';
 
 const context=contextBuildings(),surfaces=createCampusMaterials(),DEEP=.12,cell=30;
-const solids=[...context.filter(b=>!b.roof).map(b=>({name:(b.name||'Building')+' '+b.id,points:b.points,holes:b.holes,y0:b.base,y1:b.height})),...landmarks.flatMap(l=>resolveLandmark(l).rings.map((points,i)=>({name:l.name,points,holes:resolveLandmark(l).holes,y0:0,y1:l.height,own:l.id})))];
+const solids=[...context.filter(b=>!b.roof).map(b=>({name:(b.name||'Building')+' '+b.id,points:b.points,holes:b.holes,y0:b.base,y1:b.height})),...landmarks.flatMap(l=>resolveLandmark(l).rings.map((points,i)=>({name:l.name,points,holes:resolveLandmark(l).holes,y0:0,y1:l.height,own:l.id}))),...campusSolids().filter(b=>!b.roof).map(b=>({name:(b.name||'Campus building')+' '+b.id,points:b.points,holes:b.holes,y0:b.base,y1:b.height,campus:true}))];
 solids.forEach(s=>{s.box=bounds(s.points);});
 const grid=new Map();solids.forEach(s=>{const [a,b,c,d]=s.box;for(let i=Math.floor(a/cell);i<=Math.floor(b/cell);i++)for(let j=Math.floor(c/cell);j<=Math.floor(d/cell);j++){const k=i+','+j;if(!grid.has(k))grid.set(k,[]);grid.get(k).push(s);}});
 const at=p=>grid.get(Math.floor(p.x/cell)+','+Math.floor(p.z/cell))||[];
@@ -16,7 +16,7 @@ const rim=(p,r)=>r.reduce((n,a,i)=>{const b=r[(i+1)%r.length],x=b.x-a.x,z=b.z-a.
 const deep=(p,s)=>inside(p,s.points)&&!s.holes.some(h=>inside(p,h)||rim(p,h)<DEEP)&&rim(p,s.points)>DEEP;
 // 1. Outline against outline, sampled every half metre around each perimeter.
 const clashes=new Map();let samples=0;
-for(const s of solids)s.points.forEach((a,i)=>{const b=s.points[(i+1)%s.points.length],n=Math.max(1,Math.ceil(Math.hypot(b.x-a.x,b.z-a.z)*2));for(let k=0;k<n;k++){const p={x:a.x+(b.x-a.x)*k/n,z:a.z+(b.z-a.z)*k/n};samples++;for(const o of at(p))if(o!==s&&!(o.own&&o.own===s.own)&&s.y0<o.y1-.01&&o.y0<s.y1-.01&&deep(p,o))clashes.set([s.name,o.name].sort().join(' | '),p);}});
+for(const s of solids)s.points.forEach((a,i)=>{const b=s.points[(i+1)%s.points.length],n=Math.max(1,Math.ceil(Math.hypot(b.x-a.x,b.z-a.z)*2));for(let k=0;k<n;k++){const p={x:a.x+(b.x-a.x)*k/n,z:a.z+(b.z-a.z)*k/n};samples++;for(const o of at(p))if(o!==s&&!(o.campus&&s.campus)&&!(o.own&&o.own===s.own)&&s.y0<o.y1-.01&&o.y0<s.y1-.01&&deep(p,o))clashes.set([s.name,o.name].sort().join(' | '),p);}});
 assert.equal(clashes.size,0,'Overlapping outlines\n'+[...clashes].slice(0,12).map(([k,p])=>`${k} at ${p.x.toFixed(1)}, ${p.z.toFixed(1)}`).join('\n'));
 // 2. Landmark faces against neighbours and street surfaces.
 const mapped=streets(),lanes=mapped.roads.filter(isStreet),v=new THREE.Vector3(),m=new THREE.Matrix4(),q=new THREE.Matrix4(),hits=new Map();let faces=0,points=0;

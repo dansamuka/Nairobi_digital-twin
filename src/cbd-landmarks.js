@@ -12,14 +12,14 @@ export const profiles={
   parliament:{summary:'Sandstone ranges round a court, slim clock tower, square-columned portico and rubble-stone chamber with a cantilevered white relief box.',confidence:'Photo-referenced street fronts and aerial; the relief is an abstract pattern'},
   bunge_tower:{summary:'Glazed office slab with pale vertical fins and a stylised shield on its long front, above a five-storey podium.',confidence:'Height and outline mapped; elevations follow published descriptions, not a photograph'},
   city_hall:{summary:'White classical front with a pedimented portico, tile roofs and a dark stone clock tower with a white lantern.',confidence:'Photo-referenced City Hall Way front and roof; courtyard side assumed'},
-  supreme_court:{summary:'Ashlar sandstone front with a pedimented six-column portico, arched first-floor windows and tile roofs around a lower centre.',confidence:'Photo-referenced City Square front; other fronts repeat it'},
+  supreme_court:{summary:'Ashlar sandstone front to City Square with a pedimented six-column portico, recessed balconies, arched first-floor windows and tile-roofed ranges round two courts.',confidence:'Photo-referenced City Square front; roofs from imagery; other fronts repeat it'},
   teleposta:{summary:'Three cream slabs with dark finned window walls meeting at a core, the south-west one tallest beside the lattice mast, over a banded podium.',confidence:'Photo-referenced; which rear arm is taller is read from two views'},
   kencom:{summary:'Eleven storeys of ribbon windows in a pale frame around a mapped light well.',confidence:'Outline and storeys mapped; elevations assumed'},
   nyayo_house:{summary:'Two ochre slabs with half-round corner shafts and brown gridded window walls, joined by a core.',confidence:'Photo-referenced from Uhuru Park; rear assumed to repeat it'},
   national_archives:{summary:'Cream classical bank front with red-brown columns, deep entablature and set-back attic.',confidence:'Photo-referenced front; sides simplified'},
   nairobi_station:{summary:'Rubble-stone front with a row of tile gables, three entrance arches and a lettered canopy.',confidence:'Photo-referenced front and roofscape; number of gables estimated'},
   railway_museum:{summary:'Low museum shed under a corrugated roof.',confidence:'Mapped outline; elevations assumed'},
-  holy_family:{summary:'Pentagonal grey-green front with timber slats and pierced screens, tall slender bell tower and round baptistery on splayed struts.',confidence:'Photo-referenced south front; body and rear simplified'},
+  holy_family:{summary:'Cross-shaped church with its main front to the west: a pentagonal frame of timber slats and pierced screens on every arm, a slender bell tower and a round baptistery on splayed struts.',confidence:'Photo-referenced west front and south-east aerial; published size 71.6 by 40.2 m, walls 18.3 m, tower 61 m'},
   im_bank_tower:{summary:'Blue glass tower with rounded flanks, close vertical ribs and four corner shafts ending in spires, on a mapped podium.',confidence:'Mapped building parts and heights; ribs photo-referenced'},
   afya_centre:{summary:'Slim office tower with pale bands and window strips.',confidence:'Outline and 21 storeys mapped; elevations assumed'},
   harambee_house:{summary:'Government offices with deep horizontal bands and recessed windows.',confidence:'Outline and 13 storeys mapped; elevations assumed'},
@@ -203,9 +203,9 @@ function buildParliament(m,{rings:[r],holes}){
   // Clock tower just inside the main entrance corner.
   const o=r[27],ux=(r[26].x-r[27].x)/far(r[26],r[27]),uz=(r[26].z-r[27].z)/far(r[26],r[27]),wx=(r[28].x-r[27].x),wz=(r[28].z-r[27].z),wl=Math.hypot(wx,wz)||1;
   const w=6.4,a=P(o.x+ux*.2,o.z+uz*.2),b=P(a.x+ux*w,a.z+uz*w),c=P(b.x+wx/wl*w,b.z+wz/wl*w),d=P(a.x+wx/wl*w,a.z+wz/wl*w),tower=[a,b,c,d];
-  m.prism('sand',tower,h-.2,33.4);m.prism('pure',shrink(tower,-.45),33.4,34.1,{bottom:'pure'});
-  for(const e of sides(m,tower)){for(const t of [.09,.91])e.put('sandDark',e.len*t,h+11,.7,22.4,.3,.1);for(let k=0;k<9;k++)e.put('ink',e.len/2,h+2.4+k*1.7,1.4,.9,.06,.04);clock(e,e.len/2,29.6,2.15,.14);e.put('sandDark',e.len/2,26.6,e.len+.2,.3,.3,.1);}
-  const lantern=shrink(tower,1.1);for(const e of sides(m,lantern))for(let j=0;j<=3;j++)e.put('sand',e.len*j/3,37,.34,5.8,.34,-.1);m.prism('ink',shrink(lantern,1.2),34.1,39.6);m.prism('sand',shrink(lantern,-.35),39.8,40.5,{bottom:'pure'});m.column('steel',middle(tower).x,middle(tower).z,40.5,46,.07);
+  m.prism('sand',tower,h-.2,38.6);m.prism('pure',shrink(tower,-.45),38.6,39.3,{bottom:'pure'});
+  for(const e of sides(m,tower)){for(const t of [.09,.91])e.put('sandDark',e.len*t,h+13.6,.7,27.6,.3,.1);for(let k=0;k<12;k++)e.put('ink',e.len/2,h+2.4+k*1.7,1.4,.9,.06,.04);clock(e,e.len/2,34.8,2.15,.14);e.put('sandDark',e.len/2,31.8,e.len+.2,.3,.3,.1);}
+  const lantern=shrink(tower,1.1);for(const e of sides(m,lantern))for(let j=0;j<=3;j++)e.put('sand',e.len*j/3,42.2,.34,5.8,.34,-.1);m.prism('ink',shrink(lantern,1.2),39.3,44.8);m.prism('sand',shrink(lantern,-.35),45.0,45.7,{bottom:'pure'});m.column('steel',middle(tower).x,middle(tower).z,45.7,51.2,.07);
   // Rubble-stone chamber with a low vaulted roof and the cantilevered relief box.
   const s=E[24],body=strip(s,.3,s.len-.3,.3,33);m.prism('stoneBlock',strip(s,-.25,s.len+.25,-.25,33.2),0,h-1.6,{top:null});
   {const n=10,L=33,arc=k=>h-1.6+3.6*Math.sin(Math.PI*(.12+.76*k/n));for(let k=0;k<n;k++){const p=s.at(s.len*k/n,.4),q=s.at(s.len*(k+1)/n,.4),t=s.at(s.len*(k+1)/n,-L),u=s.at(s.len*k/n,-L);m.quad('pure',v3(p,arc(k)),v3(q,arc(k+1)),v3(t,arc(k+1)),v3(u,arc(k)),[[0,0],[2.5,0],[2.5,L],[0,L]]);for(const [f,g] of [[p,q],[u,t]])m.quad('pure',v3(f,h-1.7),v3(g,h-1.7),v3(g,arc(k+1)),v3(f,arc(k)),[[0,0],[2.5,0],[2.5,2],[0,2]]);}
@@ -240,26 +240,41 @@ function buildCityHall(m,{rings:[r,towerRing]}){
   p.plate('pure',[[t0-W/2,h-.6],[t0+W/2,h-.6],[t0+W/2,h+.55],[t0-W/2,h+.55]],-.3,o+.15);pediment(p,'pure',t0,h+.55,W+1.2,3.2,-.4,o+.3);pediment(p,'cream',t0,h+.95,W-2.4,2.2,o+.3,o+.34);
   gable(m,'tile',[p.at(t0-W/2-.6,o+.25),p.at(t0+W/2+.6,o+.25),p.at(t0+W/2+.6,-11),p.at(t0-W/2-.6,-11)],h+.56,3.22,null);for(let j=0;j<4;j++)p.put('courtConcrete',t0,.1+j*.17,W*.8,.2,.5*(4-j),o+.2*(4-j));
   // Clock tower on its own mapped outline.
-  const T=shrink(towerRing,.25);m.prism('darkStone',T,0,30);for(const e of sides(m,T)){clock(e,e.len/2,22,1.75,.06);e.put('white',e.len/2,26.1,2.1,3.2,.5,.2);e.put('ink',e.len/2,26.4,1.3,2.2,.1,.46);e.put('white',e.len/2,24.4,2.6,.5,1,.4);e.put('white',e.len/2,30.1,e.len+1,.6,1,.1);for(let j=0;j<4;j++)e.put('white',.5+(e.len-1)*j/3,33.3,.55,5.8,.55,-.5);e.put('white',e.len/2,36.6,e.len+.7,.7,.9,0);}
-  lid(m,'white',shrink(T,-.3),36.9);frustum(m,'white',shrink(T,.4),36.9,shrink(T,2.6),38.3);const tc=middle(T);m.column('steel',tc.x,tc.z,37,45,.07);
+  const T=shrink(towerRing,.25);m.prism('darkStone',T,0,41.6);for(const e of sides(m,T)){clock(e,e.len/2,34.6,1.75,.06);for(const y of [14,19,24,29])e.put('ink',e.len/2,y,.5,1.5,.06,.03);e.put('white',e.len/2,38.9,2.1,3.2,.5,.2);e.put('ink',e.len/2,39.2,1.3,2.2,.1,.46);e.put('white',e.len/2,37.2,2.6,.5,1,.4);e.put('white',e.len/2,41.8,e.len+1,.6,1,.1);for(let j=0;j<4;j++)e.put('white',.5+(e.len-1)*j/3,45,.55,5.8,.55,-.5);e.put('white',e.len/2,48.3,e.len+.7,.7,.9,0);}
+  lid(m,'white',shrink(T,-.3),48.7);frustum(m,'white',shrink(T,.4),48.7,shrink(T,2.6),50.3);const tc=middle(T);m.column('steel',tc.x,tc.z,50,56,.07);
 }
 
 function buildCourt(m,{rings:[r]}){
-  const h=12.6,E=m.edges(),front=m.edge(r[0],r[5]),L=front.len;m.prism('sand',r,0,h,{top:null});
-  const order=(e,from,to,skip)=>{punched(m,e,{y:2.1,w:1.35,h:1.9,bay:4.15,from,to,skip});punched(m,e,{y:6.1,w:1.3,h:1.5,bay:4.15,arch:true,from,to,skip});punched(m,e,{y:10,w:1.25,h:1.5,bay:4.15,from,to,skip});};
-  E.forEach((e,i)=>{if(e.len<8)return;const portico=i>0&&i<4;if(portico)return;order(e,1,e.len-1);for(let k=0;k<5;k++)e.put('sandDark',e.len/2,.5+k*.72,e.len,.05,.05,.02);for(const [y,d] of [[4,.32],[h-.3,.7]])e.put('sand',e.len/2,y,e.len+.2,y>9?.5:.26,d,.1);});
-  // Tile roofs on the four ranges; the middle is a lower flat roof.
-  const c=[r[0],r[5],r[6],r[7]],d=12.6,e4=c.map((p,i)=>m.edge(p,c[(i+1)%4]));m.sign=signOf(r);
-  const inner=shrink(c,d),outer=shrink(c,-.9),ridge=shrink(c,d/2-.4);outer.forEach((p,i)=>{const j=(i+1)%4,l=far(p,outer[j]);m.quad('tile',v3(p,h),v3(outer[j],h),v3(ridge[j],h+3.4),v3(ridge[i],h+3.4),[[0,0],[0,l],[7.5,l-6],[7.5,6]]);m.quad('tile',v3(ridge[i],h+3.4),v3(ridge[j],h+3.4),v3(inner[j],h),v3(inner[i],h),[[7.5,6],[7.5,l-6],[0,l-12],[0,12]]);});
-  m.prism('cream',outer,h-.35,h-.02);lid(m,'flat',inner,h+.02);
-  // Portico on the mapped projection: arches, balcony, six columns, pediment.
-  const p=E[2],W=p.len,o=.1;m.prism('sand',strip(p,0,W,0,5.4),0,h+.2);
-  for(const k of [-1,0,1]){const t=W/2+k*3.6,q=[];for(let j=0;j<=10;j++)q.push([t-Math.cos(j/10*Math.PI)*1.2,2.4+Math.sin(j/10*Math.PI)*1.2]);p.plate('ink',[[t+1.2,.1],[t-1.2,.1],...q],.02,.08);}
-  p.put('ink',W/2,8,W-1.2,6.6,.06,.03);for(const k of [0,.12,.38,.62,.88,1]){const q=p.at(.7+(W-1.4)*k,.75);m.column('sandDark',q.x,q.z,4.6,11.1,.42);p.put('sand',.7+(W-1.4)*k,4.4,1.1,.4,1.1,.75);p.put('sand',.7+(W-1.4)*k,11.2,1.1,.3,1.1,.75);}
-  p.put('sand',W/2,4.1,W+.4,.5,1.7,.7);for(let j=0;j<24;j++)p.put('sand',1+(W-2)*j/23,4.85,.16,.75,.16,1.2);p.put('sand',W/2,5.3,W-1.6,.14,.3,1.2);
-  p.put('sand',W/2,12,W+.8,1.4,1.9,.7);pediment(p,'sand',W/2,12.7,W+1.2,3.1,-.4,1.65);pediment(p,'cream',W/2,13.05,W-1.8,2.2,1.65,1.7);gable(m,'tile',[p.at(-.8,1.8),p.at(W+.8,1.8),p.at(W+.8,-9),p.at(-.8,-9)],12.72,3.2,null);
-  m.sign3d('THE JUDICIARY',p,W/2,4.1,5.4,.42,1.6,'#e8c86a','700 {}px Georgia, serif');
-  for(let j=0;j<5;j++)p.put('courtConcrete',W/2,.12+j*.18,W*.7,.24,.5*(5-j),.25*(5-j));
+  // Main front looks west-south-west across City Square; the mapped step in that side is its portico.
+  const h=11.4,c=[r[0],r[5],r[6],r[7]],front=m.edge(r[0],r[5]),L=front.len,mid=L/2,d=10,inner=shrink(c,d),all=[front,m.edge(r[5],r[6]),m.edge(r[6],r[7]),m.edge(r[7],r[0])];
+  // Four ranges round two courts, with a spine corridor and low tiled courtrooms between them.
+  m.prism('sand',c,0,h,{top:null});
+  for(const e of sides(m,inner)){const a=e.a,b=e.b;m.quad('sand',v3(a,0),v3(b,0),v3(b,h),v3(a,h),[[0,0],[e.len,0],[e.len,h],[0,h]]);}
+  lid(m,'courtConcrete',inner,.06);
+  {const a=inner[0],b=inner[1],q=inner[2],w=inner[3],pt=(u,v)=>mix(mix(a,b,u),mix(w,q,u),v),block=(u0,u1,v0,v1,y,key)=>{const k=[pt(u0,v0),pt(u1,v0),pt(u1,v1),pt(u0,v1)];if(key){m.prism('cream',k,0,y);hip(m,key,k,y+.02,2,.2,'cream');}else m.prism('cream',k,0,y,{top:'flat'});};
+    block(.02,.98,.46,.54,5.2);block(.26,.45,.02,.44,6,'tile');block(.76,.97,.02,.44,6,'tile');block(.03,.24,.56,.98,6,'tile');block(.6,.82,.56,.98,6,'tile');}
+  const win=(e,t)=>{for(const o of [{y:2.9,w:1.25,h:1.75},{y:6.5,w:1.2,h:1.25,arch:true},{y:9.6,w:1.2,h:1.35}])punched(m,e,{...o,bay:3.4,from:t-1.7,to:t+1.7});};
+  all.forEach((e,i)=>{
+    if(i)for(let n=Math.floor((e.len-3)/3.7),j=0;j<n;j++)win(e,1.5+(e.len-3)*(j+.5)/n);
+    else for(const k of [-1,1])for(const t of [35.1,31.2,27.4,17.4,13.8,10.2])win(e,mid+k*Math.min(t,mid-2));
+    for(let k=0;k<4;k++)e.put('sandDark',e.len/2,.6+k*.75,e.len,.05,.05,.02);for(const [y,w,o] of [[.35,.7,.35],[4.6,.24,.3],[h-.3,.5,.7]])e.put('sand',e.len/2,y,e.len+.2,w,o,.1);
+  });
+  // Two recessed balconies with a column pair on either side of the portico.
+  for(const k of [-1,1]){const t=mid+k*22.3;front.put('ink',t,8,3.9,5.6,.06,.03);for(const x of [-1.35,1.35]){const q=front.at(t+x,.12);m.column('sandDark',q.x,q.z,5.1,10.7,.33);}front.pane(t,6.6,1.3,2.2,.09,[.05,.055,.06]);front.pane(t,9.7,1.1,1.1,.09,[.05,.055,.06]);front.put('sand',t,4.95,3.8,.3,.8,.35);for(let j=0;j<8;j++)front.put('sand',t-1.5+j*3/7,5.45,.13,.7,.13,.6);front.put('sand',t,5.85,3.4,.12,.2,.6);}
+  // Tile roofs on the four ranges.
+  const outer=shrink(c,-.9),ridge=shrink(c,d/2);outer.forEach((p,i)=>{const j=(i+1)%4,l=far(p,outer[j]);m.quad('tile',v3(p,h),v3(outer[j],h),v3(ridge[j],h+2.8),v3(ridge[i],h+2.8),[[0,0],[0,l],[6.5,l-6],[6.5,6]]);m.quad('tile',v3(ridge[i],h+2.8),v3(ridge[j],h+2.8),v3(inner[j],h),v3(inner[i],h),[[6.5,6],[6.5,l-6],[0,l-11],[0,11]]);});
+  for(const e of sides(m,outer))e.put('cream',e.len/2,h-.18,e.len,.3,.9,-.45);
+  // Portico: three arches carry a balcony, two single and two paired columns, and a pediment.
+  const W=12.4,D=5,t0=mid-W/2,t1=mid+W/2,p=m.edge(front.at(t0,D),front.at(t1,D));
+  m.prism('sand',strip(front,t0,t1,-D,.2),0,4.7,{top:'courtConcrete'});for(const t of [t0+.5,t1-.5])for(const o of [.5])front.put('sand',t,7.6,.9,5.8,.9,o);
+  for(const k of [-1,0,1]){const t=W/2+k*3.45,q=[];for(let j=0;j<=10;j++)q.push([t-Math.cos(j/10*Math.PI)*1.25,2.45+Math.sin(j/10*Math.PI)*1.25]);p.plate('ink',[[t+1.25,.1],[t-1.25,.1],...q],.02,.08);front.pane(mid+k*3.1,6.6,1.5,2.5,.12);front.pane(mid+k*3.1,9.5,1.1,1.1,.12);}
+  for(const t of [.75,1.85,W/2-1.55,W/2+1.55,W-1.85,W-.75]){const q=p.at(t,-.75);m.column('sandDark',q.x,q.z,4.9,10.5,.4);p.put('sand',t,4.8,1.05,.3,1.05,-.75);p.put('sand',t,10.6,1.05,.3,1.05,-.75);}
+  p.put('sand',W/2,4.6,W+.4,.4,.7,.1);for(let j=0;j<20;j++)p.put('sand',2.6+(W-5.2)*j/19,5.2,.14,.7,.14,-.35);p.put('sand',W/2,5.6,W-4.6,.14,.3,-.35);
+  m.prism('sand',strip(front,t0-.2,t1+.2,-D-.2,.2),10.75,h+.5,{bottom:'cream'});
+  pediment(p,'sand',W/2,h+.5,W+1.2,3,-.5,.4);pediment(p,'cream',W/2,h+.85,W-1.8,2.1,.4,.46);{const disc=[];for(let k=0;k<20;k++)disc.push([W/2+Math.cos(k/10*Math.PI)*.62,h+1.6+Math.sin(k/10*Math.PI)*.62]);p.plate('white',disc,.46,.56);}
+  gable(m,'tile',[p.at(-.8,.5),p.at(W+.8,.5),p.at(W+.8,-10),p.at(-.8,-10)],h+.52,3.1,null);
+  m.sign3d('THE JUDICIARY',p,W/2,4.1,5.4,.5,.12,'#e8c86a','700 {}px Georgia, serif');
+  for(let j=0;j<6;j++)p.put('courtConcrete',W/2,.1+j*.16,9.6,.2,.45*(6-j),.22*(6-j));
 }
 
 function buildTeleposta(m,{parts}){
@@ -331,24 +346,33 @@ function buildMuseum(m,{rings:[r]}){
 }
 
 function buildBasilica(m,{rings:[r,towerRing,font]}){
-  const front=m.edges()[10],L=front.len,nave=24,t0=L/2-nave/2,t1=L/2+nave/2,eave=17.5,ridge=22.5,low=8.6,len=21;
-  m.prism('sage',r,0,low,{top:'greyRoof'});for(const e of m.edges())if(e.len>6&&e!==front&&!tight(m,e)){grid(m,e,{y0:1,y1:low-.8,floors:1,bay:2.6,key:'sage',spandrel:.18,out:.2,fin:'sage',finW:.6,finOut:.5,tint:[.06,.06,.05]});e.put('strut',e.len/2,low+.1,e.len+.2,.4,.5,.1);}
-  const body=strip(front,t0,t1,.4,len),b=m.edge(body[0],body[3]);m.prism('sage',body,low-.1,eave,{top:null});gable(m,'greyRoof',strip(front,t0-.7,t1+.7,-1.1,len),eave,ridge-eave,null);
-  for(const e of sides(m,body))if(Math.abs(e.len-len+.4)<1)grid(m,e,{y0:low+.6,y1:eave-.4,floors:1,bay:3.2,key:'sage',spandrel:.08,out:.3,fin:'sage',finW:.8,finOut:.9,tint:[.10,.085,.05]});
-  for(const [o0,o1,oo] of [[-.4,1.1,1],[-len,-len+.4,0]]){const out=[[t0-.2,0],[t0+2.6,0],[t0+2.6,eave-2.6],[L/2,ridge-2.6],[t1-2.6,eave-2.6],[t1-2.6,0],[t1+.2,0],[t1+.2,eave],[L/2,ridge+.35],[t0-.2,eave]];if(oo)front.plate('sage',out,o0,o1);else front.plate('sage',[[t0,low],[t1,low],[t1,eave],[L/2,ridge],[t0,eave]],o0,o1);}
-  // Lower gabled hall running east from the nave.
-  {const u=P((r[11].x-r[10].x)/L,(r[11].z-r[10].z)/L),q=k=>P(k.x+u.x*25,k.z+u.z*25),hall=shrink([r[5],r[6],q(r[6]),q(r[5])],.35);m.prism('sage',hall,low-.1,12.6,{top:null});gable(m,'greyRoof',hall,12.6,4.2,'sage');for(const e of sides(m,hall))if(e.len>23)grid(m,e,{y0:low+.4,y1:12.4,floors:1,bay:2.8,key:'sage',spandrel:.1,out:.2,fin:'sage',finW:.6,finOut:.3,tint:[.10,.085,.05]});}
-  // Recessed screen: pierced grey-green panels at the sides, timber slats between.
-  const top=t=>eave-2.7+(ridge-eave)*(1-Math.abs(t-L/2)/(nave/2-2.6));for(let j=0;j<26;j++){const t=t0+3+j*(nave-6)/25,H=top(t)-4.4,screen=j<6||j>19;front.put(screen?'screenGrey':'timber',t,4.4+H/2,(nave-6)/25*.96,H,.2,screen?.1:j%2?.18:.05);if(screen)for(let y=5;y<4.2+H;y+=.95)front.put('ink',t,y,.44,.5,.08,.2);}
-  for(const j of [6,20])front.put('pure',t0+3+(j-.5)*(nave-6)/25,4.4+(top(t0+3+j*.72)-4.4)/2,.24,top(t0+3+j*.72)-4.4,.4,.3);
-  front.put('timber',L/2,4.2,nave-5,.35,2.6,1.1);for(let j=0;j<7;j++)front.put('ink',t0+4.2+j*(nave-8.4)/6,2,2.2,3.9,.08,.1);
-  for(let j=0;j<9;j++)front.put('timber',t0+3+j*(nave-6)/8,2,.18,4,.18,2.2);
-  // Bell tower on its mapped outline.
-  const T=shrink(towerRing,.2),H=48;m.prism('sage',T,0,H,{top:null});for(const e of sides(m,T)){const wide=e.len<6.4;for(const q of [.12,.88])e.put('strut',e.len*q,H/2,.42,H,.35,.1);if(wide){e.put('timber',e.len/2,H/2+1,e.len*.2,H-4,.2,.12);for(const s of [.3,.7])for(let y=2;y<H-6;y+=1.5)e.put('screenGrey',e.len*s,y,e.len*.2,1.15,.12,.08);}for(let y=8;y<H;y+=8)e.put('strut',e.len/2,y,e.len,.14,.3,.08);e.put('ink',e.len/2,H-3.2,e.len*.6,4.6,.1,.12);e.put('white',e.len/2,H-3,.28,3.6,.1,.22);e.put('white',e.len/2,H-2.4,1.6,.28,.1,.22);}
-  frustum(m,'strut',shrink(T,-.7),H,shrink(T,2.2),H+2);lid(m,'strut',shrink(T,-.7),H);
+  // Cruciform: the nave runs from the west front (r11–r0) to the east end, crossed by two transepts.
+  const eave=18.3,ridge=23.6,axis=k=>{const a=mix(r[0],r[11],.5),b=mix(r[5],r[6],.5),l=far(a,b),t=((k.x-a.x)*(b.x-a.x)+(k.z-a.z)*(b.z-a.z))/l/l;return mix(a,b,t);};
+  m.prism('sage',r,0,eave,{top:null});
+  const roof=[[r[0],r[11],r[6],r[5]],[r[2],r[3],axis(r[3]),axis(r[2])],[r[8],r[9],axis(r[9]),axis(r[8])]];for(const q of roof)gable(m,'greyRoof',q,eave,ridge-eave,null);
+  // Side walls: broad ribs with tall window strips between them.
+  const at=(a,b)=>m.edge(r[a],r[b]);
+  for(const [a,b] of [[0,1],[1,2],[3,4],[4,5],[6,7],[7,8],[9,10],[10,11]]){const e=at(a,b);grid(m,e,{y0:.8,y1:eave-.7,floors:1,bay:2.35,key:'sage',spandrel:.03,out:.2,fin:'sage',finW:1.35,finOut:tight(m,e)?.2:.75,end:.3,tint:[.09,.085,.06]});e.put('strut',e.len/2,eave-.15,e.len+.2,.5,.6,.1);}
+  // Each arm ends in a pentagonal frame round pierced screens and timber slats.
+  const gableEnd=(e,main)=>{
+    const L=e.len,b=main?2.7:1.9,y0=main?4.6:1.4,out=tight(m,e)?.3:1.1,lean=(ridge-eave)/(L/2),top=t=>eave-1.9+lean*(Math.min(t,L-t)-b)+.4,n=main?30:24,w=(L-2*b)/n,k=main?7:5;
+    e.plate('sage',[[-.15,0],[b,0],[b,top(b)],[L/2,top(L/2)],[L-b,top(b)],[L-b,0],[L+.15,0],[L+.15,eave+.2],[L/2,ridge+.35],[-.15,eave+.2]],-.4,out);
+    e.plate('ink',[[b,.1],[L-b,.1],[L-b,top(b)],[L/2,top(L/2)],[b,top(b)]],.0,.04);
+    for(let j=0;j<n;j++){const t=b+w*(j+.5),H=top(t)-y0,screen=j<k||j>=n-k;e.put(screen?'screenGrey':'timber',t,y0+H/2,w*(screen?.96:.8),H,.18,screen?.12:j%2?.3:.14);if(screen)for(let y=y0+.6;y<y0+H-.4;y+=.95)e.put('ink',t,y,w*.55,.5,.08,.2);}
+    for(const j of [k,n-k]){const t=b+w*j;e.put('pure',t,(y0+top(t))/2,.26,top(t)-y0,.4,.28);}
+    if(!main)return;
+    e.put('timber',L/2,4.25,L-2*b,.4,2.6,1.2);for(let j=0;j<7;j++)e.pane(b+1.3+j*(L-2*b-2.6)/6,2.05,1.9,3.8,.1,[.05,.05,.045]);for(let j=0;j<8;j++)e.put('timber',b+.2+j*(L-2*b-.4)/7,2.05,.2,4.1,.2,2.3);
+    for(let j=0;j<3;j++)e.put('courtConcrete',L/2,.08+j*.14,L-2,.18,1.1*(3-j),1.3+.6*(2-j));
+  };
+  const west=at(11,0);gableEnd(west,true);for(const [a,b] of [[2,3],[5,6],[8,9]])gableEnd(at(a,b),false);
+  m.box('white',[mix(west.a,west.b,.5).x,ridge+1.6,mix(west.a,west.b,.5).z],[.22,3,.22],west.angle);m.box('white',[mix(west.a,west.b,.5).x,ridge+2.2,mix(west.a,west.b,.5).z],[1.5,.22,.22],west.angle);
+  // Bell tower on its mapped outline beside the north-west corner.
+  const T=shrink(towerRing,.2),H=61;m.prism('sage',T,0,H-6,{top:'sage'});for(const e of sides(m,T)){const wide=e.len>5;for(const q of [.1,.9])e.put('strut',e.len*q,(H-6)/2,.42,H-6,.35,.1);if(wide){e.put('timber',e.len/2,(H-4)/2,e.len*.2,H-8,.2,.12);for(const s of [.3,.7])for(let y=2;y<H-9;y+=1.5)e.put('screenGrey',e.len*s,y,e.len*.2,1.15,.12,.08);}for(let y=8;y<H-6;y+=8)e.put('strut',e.len/2,y,e.len,.14,.3,.08);
+    for(let j=0;j<=6;j++)e.put('timber',e.len*(.06+.88*j/6),H-3.4,.3,5.4,.34,-.1);e.put('white',e.len/2,H-3,.26,3.8,.1,.16);e.put('white',e.len/2,H-2.3,1.7,.26,.1,.16);}
+  m.prism('ink',shrink(T,.7),H-6,H-.8,{top:null});m.prism('strut',shrink(T,-.6),H-.7,H,{bottom:'strut'});
   // Baptistery: glass drum, floating band, splayed struts and a cross beam.
   const c=circleFit(font),ring=(q,n=32)=>circle(c,q,n);m.prism('courtConcrete',ring(5.9),0,.5);m.prism('nightGlass',ring(4.6,20),.5,3.4,{top:null});m.prism('timber',ring(5.3),3.4,4.2,{top:null});m.prism('sage',ring(6.4),4.2,5.7,{bottom:'sage'});frustum(m,'strut',ring(6.1),5.7,ring(.7),7.6);
-  for(const p of ring(6.1,8))m.box('strut',[p.x,2.2,p.z],[.5,4.4,1.3],Math.atan2(p.x-c.x,p.z-c.z));m.box('cross',[c.x,10,c.z],[.36,5.6,.36],front.angle);m.box('cross',[c.x,11,c.z],[5.2,.36,.36],front.angle);
+  for(const p of ring(6.1,8))m.box('strut',[p.x,2.2,p.z],[.5,4.4,1.3],Math.atan2(p.x-c.x,p.z-c.z));m.box('cross',[c.x,10,c.z],[.36,5.6,.36],west.angle);m.box('cross',[c.x,11,c.z],[5.2,.36,.36],west.angle);
 }
 
 function buildIM(m,{rings:[r],parts}){
@@ -366,7 +390,7 @@ function buildHarambee(m,{rings:[r]}){
 }
 function buildHilton(m,{rings:[r],parts}){
   const pod=16;m.prism('creamBand',r,0,pod,{top:'flat'});for(const e of m.edges())if(e.len>5)grid(m,e,{y0:4.4,y1:pod-1.6,floors:3,bay:1.9,key:'brownGrid',spandrel:.12,out:.12,fin:'creamBand',finW:.34,finOut:.7,tint:[.04,.045,.05]});for(const e of m.edges()){e.put('creamBand',e.len/2,pod-.5,e.len+.6,1.5,1.3,.2);e.pane(e.len/2,2.2,e.len*.92,3.2,.03,[.05,.05,.05]);}
-  const c=circleFit(parts[239055333]),R=13.4,N=40,ring=q=>circle(c,q,N),H=m.h;m.prism('nightGlass',ring(R-.45),pod,H,{top:'flat'});const floors=20,fh=(H-pod-4)/floors;
+  const c=circleFit(parts[239055333]),R=13.4,N=40,ring=q=>circle(c,q,N),H=m.h-3;m.prism('nightGlass',ring(R-.45),pod,H,{top:'flat'});const floors=20,fh=(H-pod-4)/floors;
   for(let f=0;f<floors;f++){const y=pod+2+f*fh;m.prism('cream',ring(R),y,y+1.05,{bottom:'cream'});}m.prism('cream',ring(R+.15),H-2.4,H+.6,{bottom:'cream'});m.prism('cream',ring(R),pod,pod+1.6);
   const out=ring(R+.02);out.forEach((p,i)=>{const a=-Math.atan2(p.z-c.z,p.x-c.x);m.box('creamBand',[p.x,(pod+H)/2,p.z],[.5,H-pod,.42],a);});
   // External glass lift on the City Hall side.
