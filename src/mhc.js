@@ -6,16 +6,16 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { polygon, ribbonGeometries, addMergedRoads } from './view-geometry.js';
 import { roadDetails, roundRoute, strip, kerbStrip, cornerSurface, mapUV } from './junctions.js';
 import { createCampusMaterials } from './campus-visuals.js';
-import { createSkyKit, enhance, enhanceTree, facadeMaterial, tagBuilding, wallColor, buildingSeed, buildTrees, seededRandom } from './realism.js';
+import { createSkyKit, enhance, enhanceTree, facadeMaterial, tagBuilding, wallColor, buildingSeed, seededRandom } from './realism.js';
 import { createProgressiveRenderer } from './campus-render.js';
 import { addCampusLife, insidePolygon, distanceToRoute } from './campus-life.js';
 import { createTrafficLayer } from './campus-traffic.js';
 import { polygonAreaXZ, centroidXZ } from './geo.js';
 import { buildCompound, createMhcMaterials } from './mhc-buildings.js';
-import { addSiteGrounds, addSitePlanting, addBays, scatter } from './mhc-site.js';
+import { addSiteGrounds, addSiteLand, addSitePlanting, addSiteWoods, addBays, siteStrolls, siteGatherings, siteParking, presetPose, focusPose, inHall } from './mhc-site.js';
 import { createService } from './mhc-people.js';
 import { TERRACE, height, walkHeight, drape } from './mhc-terrain.js';
-import { osmSnapshot, siteLayout, polygons, lines, rects, rectCorners, toWorld, landmarks, presets, unproject, replacedWays, MALL_WAY, contextHeight, roadSpec, drivenRoads, near, wayPoints, isRing } from './mhc-data.js';
+import { osmSnapshot, siteLayout, polygons, lines, rects, rectCorners, landmarks, presets, unproject, replacedWays, MALL_WAY, contextHeight, roadSpec, drivenRoads, near, wayPoints, isRing } from './mhc-data.js';
 
 
 export function createMhc(host) {
@@ -59,7 +59,7 @@ export function createMhc(host) {
   // flicker. Only the base writes depth, which also keeps the sky behind them.
   const layer = (mesh, order, y) => { mesh.position.y = y; mesh.renderOrder = order; mesh.receiveShadow = true; mesh.material.depthWrite = order === -40; ground.add(mesh); return mesh; };
   const base = new THREE.Mesh(new THREE.PlaneGeometry(16000, 16000).rotateX(-Math.PI / 2), surfaces.base('surround')); layer(base, -40, -.06);
-  const soil = enhance(new THREE.MeshStandardMaterial({ color: 0x9a6a48, roughness: 1 }), 'weather', { amount: 1 }), lawn = surfaces.base('grass'), lawnTop = surfaces.base('grass'), wild = surfaces.base('grass', { color: 0xffffff }), tar = surfaces.base('asphalt'), pond = createMhcMaterials()('water');
+  const lawn = surfaces.base('grass'), lawnTop = surfaces.base('grass'), wild = surfaces.base('grass', { color: 0xffffff }), tar = surfaces.base('asphalt'), pond = createMhcMaterials()('water');
   const mapped = osmSnapshot.elements.filter(e => e.type === 'way');
   let green = 0;
   for (const e of mapped) {
@@ -68,11 +68,8 @@ export function createMhc(host) {
     if (!kind) continue; layer(new THREE.Mesh(polygon(pts, 0), kind), kind === wild ? -36 : -34, kind === wild ? -.02 : 0); green++;
   }
   addSiteGrounds(layer, surfaces, lawn);
-  // Red-soil shoulders beside the bypass and the field track.
-  const bypass = mapped.filter(e => e.tags.name === 'Northern Bypass'), shoulder = bypass.flatMap(e => ribbonGeometries(roundRoute(wayPoints(e)), roadSpec(e).width + 5, .0)), trackGeo = ribbonGeometries(lines.track, 3.4, .02);
-  layer(new THREE.Mesh(mergeGeometries([...shoulder, ...trackGeo]), soil), -29, 0);
-  // Open grazing land north of the track.
-  const field = [...lines.track, { x: 900, z: 330 }, { x: 900, z: -900 }, { x: -700, z: -900 }, { x: -700, z: -480 }], fieldMat = surfaces.base('surround'); fieldMat.color.setRGB(.60, .78, .50); layer(new THREE.Mesh(polygon(field, 0), fieldMat), -38, -.04);
+  // Red-soil shoulders beside the bypass, the field track and the grazing land north of it.
+  addSiteLand(layer, surfaces, mapped.filter(e => e.tags.name === 'Northern Bypass').map(e => ({ route: wayPoints(e), width: roadSpec(e).width })));
   // Lawns laid into the paving are drawn after it and write depth as usual.
   for (const m of ground.children) if (m.position.y === .16) { m.renderOrder = 0; m.material = lawnTop; }
   const wallLine = lines.wallNorth; buildCompound(compound, material, wallLine); compound.position.y = TERRACE;
@@ -110,19 +107,16 @@ export function createMhc(host) {
 
   // ----------------------------------------------------------- planting
   const allRoutes = [...lanes, ...service], clear = p => !obstacles.some(o => insidePolygon(p, o)) && !allRoutes.some(r => distanceToRoute(p, r.route) < r.width / 2 + 2.5);
-  addSitePlanting(foliage, random);
-  const woods = mapped.filter(e => isRing(e) && (e.tags.natural === 'wood' || e.tags.leisure === 'park')).flatMap(e => scatter(wayPoints(e).slice(0, -1), e.tags.natural === 'wood' ? 9.5 : 17, random, p => near(p) && clear(p)));
-  const grove = woods.length > 620 ? woods.filter((_, i) => i % Math.ceil(woods.length / 620) === 0) : woods; buildTrees(foliage, grove.map(p => ({ ...p, s: .95 + random() * .5 })), { seed: 77, cards: 70 });
+  addSitePlanting(foliage, random); addSiteWoods(foliage, random, clear);
 
   // ------------------------------------------------- vehicles and people
-  const p = rects.portico, walk = (r, list) => ({ route: list.map(([x, z]) => toWorld(r, x, z)), width: 2 });
-  const strolls = [walk(rects.auditorium, [[27, 13], [30, 2], [33, -8]]), walk(rects.auditorium, [[28, 8], [34, 6], [40, 0]]), { route: [polygons.deck[0], polygons.deck[14] || polygons.deck[5], polygons.deck[12]], width: 2 }, { route: [polygons.court[0], polygons.court[8], polygons.court[4]], width: 2 }];
-  addCampusLife(life, { roads: lanes.filter(r => r.route.some(near)), service, paths: [...strolls, ...paths], parking: [polygons.carPark, polygons.motorYard, polygons.motorYard2, polygons.mallLot, ...mapped.filter(e => isRing(e) && e.tags.amenity === 'parking').map(e => wayPoints(e).slice(0, -1))], obstacles: [...obstacles, polygons.canopy] });
+  const strolls = siteStrolls();
+  addCampusLife(life, { roads: lanes.filter(r => r.route.some(near)), service, paths: [...strolls, ...paths], parking: siteParking(), obstacles: [...obstacles, polygons.canopy] });
   // The service itself: congregation, worship team, band, ushers, comings and goings.
   const congregation = createService({ few: !!globalThis.matchMedia?.('(pointer: coarse)').matches }); traffic.addActors(congregation);
   traffic.setRoads(drivenRoads(), 60, { y: .157 });
-  const yard = (r, x, z, n) => ({ ...toWorld(r, x, z), n }), solid = q => obstacles.some(o => insidePolygon(q, o)), garden = centroidXZ(polygons.gardenMain), driven = drivenRoads();
-  traffic.setPeople([...strolls, ...paths], 90, { y: .17, level: walkHeight, gatherings: [yard(rects.auditorium, 31, 7, 3), yard(rects.auditorium, 35, 1, 4), yard(rects.auditorium, 30, -3, 3), { x: garden.x - 3, z: garden.z + 2, n: 4 }, { x: garden.x + 5, z: garden.z - 3, n: 3 }], blocked: solid, onRoad: q => driven.some(r => distanceToRoute(q, r.route) < r.width / 2) });
+  const solid = q => obstacles.some(o => insidePolygon(q, o)), driven = drivenRoads();
+  traffic.setPeople([...strolls, ...paths], 90, { y: .17, level: walkHeight, gatherings: siteGatherings(), blocked: solid, onRoad: q => driven.some(r => distanceToRoute(q, r.route) < r.width / 2) });
   drape(ground); drape(roads); drape(foliage); drape(life, walkHeight);
   enhanceTree(scene);
 
@@ -143,7 +137,7 @@ export function createMhc(host) {
     const street = camera.position.y < height(camera.position.x, camera.position.z) + 7; for (const l of labels) l.show = !street || l.id === selected;
     layoutLabels(labels, { camera, viewport, shell: host.firstElementChild, visible: labelVisible && !insideHall() && !host.classList.contains('clean-view') });
   }
-  function insideHall() { return camera.position.y < TERRACE + 8 && insidePolygon(camera.position, rectCorners(rects.auditorium, 3.2)); }
+  function insideHall() { return inHall(camera.position); }
   function draw() { pending = false; if (!active) return; const low = walkHeight(camera.position.x, camera.position.z) + .7; if (camera.position.y < low) { camera.position.y = low; camera.lookAt(controls.target); } congregation.watch(camera); view.draw(); }
   function requestDraw() { if (active && !pending) { pending = true; requestAnimationFrame(draw); } }
   function resize() { if (!active) return; const w = Math.max(1, viewport.clientWidth), h = Math.max(1, viewport.clientHeight); camera.aspect = w / h; camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(24.5)) * Math.max(1, 1.45 / camera.aspect))); camera.updateProjectionMatrix(); renderer.setSize(w, h, false); view.setSize(w, h); requestDraw(); }
@@ -151,12 +145,10 @@ export function createMhc(host) {
   // Inside the auditorium, dragging looks around the hall instead of moving the ground.
   function go(eye, target, { inside = false, fly = true } = {}) { controls.setMode(inside ? 'orbit' : 'earth'); controls.maxDistance = inside ? 26 : 1100; controls.flyTo(eye, target, fly ? {} : { duration: 0 }); requestDraw(); }
   function jump(s, fly = true) {
-    const place = ([x, y, z]) => { if (s.on) { const q = toWorld(rects[s.on], x, z); return new THREE.Vector3(q.x, y + TERRACE, q.z); } const c = s.at ? centroidXZ(polygons[s.at]) : { x: 0, z: 0 }; return new THREE.Vector3(c.x + x, y + TERRACE, c.z + z); };
-    go(place(s.eye), place(s.target), { inside: s.inside, fly });
+    const q = presetPose(s); go(q.eye, q.target, { inside: s.inside, fly });
   }
   function focus(lm, c) {
-    const s = { entrance: 1, courtyard: 2, pool: 3 }[lm.id]; if (s) return jump(presets[s]);
-    const d = { tworivers: 230, mainbuilding: 52, auditorium: 62, canopy: 34, carpark: 52 }[lm.id] || 50, back = lm.id === 'canopy' || lm.id === 'tworivers' ? -1 : 1; const up = height(c.x, c.z); go(new THREE.Vector3(c.x - d * .45, up + d * .55, c.z + d * .85 * back), new THREE.Vector3(c.x, up + 2.5, c.z));
+    const q = focusPose(lm, c); go(q.eye, q.target);
   }
   for (const s of presets) { const b = document.createElement('button'); b.className = 'camera-button'; b.textContent = s.name; b.onclick = () => { inspect(null); jump(s); }; $('.campus-presets').append(b); }
   function paint() { for (const [id, e] of entries) { e.outline.visible = id === hovered || (id === selected && !insideHall()); e.button.classList.toggle('active', id === selected); } requestDraw(); }

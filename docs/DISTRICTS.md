@@ -23,7 +23,7 @@ Most heights are estimates from use, plot size and mapped neighbours, and the in
 It follows Limuru Road and Kiambu Road, with the first rows of buildings outside them, from Muthaiga to just beyond the Northern Bypass.
 
 - **Invented buildings.** OpenStreetMap has the streets of Ruaka town, Thindigua and some estates near Kiambu Road, but few of their buildings. Esri World Imagery shows these places are built up, so invented buildings fill them along the mapped streets. The zones were traced by eye. Each one says "Illustrative building" when selected. Remove the `ZONES` block in the builder to leave them out. Huruma Village is a single mapped outline round an estate; small invented homes fill it.
-- **Mamlaka Hill Chapel** is the same model as in its own tab, on the same rising ground (`src/mhc-in-city.js`, `src/mhc-site.js`). Its tab still has the interior and the Sunday service.
+- **Mamlaka Hill Chapel.** Within 640 m of the chapel the city shows the contents of the chapel's own tab, with its interior, Sunday service and viewpoints; see [`MAMLAKA_HILL_RUAKA.md`](MAMLAKA_HILL_RUAKA.md). No invented buildings or garden trees are placed there.
 - **Forests.** Karura, Sigiria and the mapped woods are planted when a district loads. Tree positions are illustrative.
 - **Embassies, the UN offices and private homes** are plain map outlines without added detail.
 

@@ -64,7 +64,7 @@ export const streetPlan=(...a)=>finish(streetPlanSteps(...a));
 export function* streetPlanSteps({roads,paths},obstacles){
   // Service lanes and alleys meet a street across a lowered kerb, without corner radii.
   const lanes=roads.filter(r=>!isStreet(r)).map(r=>({...r,route:roundRoute(r.route,3)})),minor=new RoadIndex(lanes),entry=p=>minor.covered(p,-1,-.1);
-  const detail=yield* roadDetailSteps(roads.filter(isStreet).map(r=>({route:r.route,width:r.width,name:r.name,oneway:r.oneway,lanes:r.lanes,painted:isStreet(r)&&r.width>=6,kerb:isStreet(r),pavement:isStreet(r)&&!QUIET.has(r.e.tags.highway)})),{obstructed:p=>obstacles.hit(p)});
+  const detail=yield* roadDetailSteps(roads.filter(isStreet).map(r=>({route:r.route,width:r.width,name:r.name,oneway:r.oneway,lanes:r.lanes,painted:isStreet(r)&&r.width>=6,kerb:isStreet(r)&&!r.bare,pavement:isStreet(r)&&!r.bare&&!QUIET.has(r.e.tags.highway)})),{obstructed:p=>obstacles.hit(p)});
   // Footways run beside streets until a road crosses or a building stands in the way.
   const footways=[],W=2.2;
   for(const [i,r] of detail.roads.entries()){

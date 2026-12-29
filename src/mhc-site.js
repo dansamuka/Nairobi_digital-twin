@@ -2,12 +2,16 @@
 // the city view. Everything is in the site's own metres; see mhc-data.js.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { polygon } from './view-geometry.js';
+import { polygon, ribbonGeometries } from './view-geometry.js';
+import { roundRoute } from './junctions.js';
+import { TERRACE, height } from './mhc-terrain.js';
 import { enhance, buildTrees, buildShrubs, seededRandom } from './realism.js';
 import { addTurf, insidePolygon } from './campus-life.js';
 import { centroidXZ } from './geo.js';
 import { addPalms, palmMaterial } from './mhc-buildings.js';
-import { polygons, lines, points, rects, rectCorners, toWorld, toLocal } from './mhc-data.js';
+import { osmSnapshot, polygons, lines, points, rects, rectCorners, toWorld, toLocal, presets, near, wayPoints, isRing } from './mhc-data.js';
+
+const mapped = osmSnapshot.elements.filter(e => e.type === 'way');
 
 /** Evenly spaced positions along a line, with repeatable jitter. */
 export function along(route, step, jitter, random) {
@@ -54,3 +58,39 @@ export function addSitePlanting(foliage, random) {
   for (let i = 0; i < ringCount; i++) if (random() < .24) shrubs.setColorAt(i, tip.setHSL(.045 + random() * .06, .62, .30 + random() * .08));
   for (const [k, n] of [['lawn', 15000], ['gardenMain', 7000], ['frontWest', 11000]]) { const blades = addTurf(foliage, polygons[k], n); blades.scale.y = .5; blades.position.y = k === 'frontWest' ? .02 : .11; blades.material.color.setRGB(1.35, 1.75, 1.0); }
 }
+/** Red-soil shoulders beside the bypass and the field track, and grazing land north of it. */
+export function addSiteLand(layer, surfaces, bypass) {
+  const soil = enhance(new THREE.MeshStandardMaterial({ color: 0x9a6a48, roughness: 1 }), 'weather', { amount: 1 });
+  layer(new THREE.Mesh(mergeGeometries([...bypass.flatMap(r => ribbonGeometries(roundRoute(r.route), r.width + 5, .0)), ...ribbonGeometries(lines.track, 3.4, .02)]), soil), -29, 0);
+  const field = [...lines.track, { x: 900, z: 330 }, { x: 900, z: -900 }, { x: -700, z: -900 }, { x: -700, z: -480 }], fieldMat = surfaces.base('surround'); fieldMat.color.setRGB(.60, .78, .50); layer(new THREE.Mesh(polygon(field, 0), fieldMat), -38, -.04);
+}
+/** Trees of the mapped woods and parks around the compound. */
+export function addSiteWoods(foliage, random, clear) {
+  const woods = mapped.filter(e => isRing(e) && (e.tags.natural === 'wood' || e.tags.leisure === 'park')).flatMap(e => scatter(wayPoints(e).slice(0, -1), e.tags.natural === 'wood' ? 9.5 : 17, random, p => near(p) && clear(p)));
+  const grove = woods.length > 620 ? woods.filter((_, i) => i % Math.ceil(woods.length / 620) === 0) : woods; buildTrees(foliage, grove.map(p => ({ ...p, s: .95 + random() * .5 })), { seed: 77, cards: 70 });
+}
+/** Paths that people stroll inside the compound. */
+export function siteStrolls() {
+  const walk = (r, list) => ({ route: list.map(([x, z]) => toWorld(r, x, z)), width: 2 });
+  return [walk(rects.auditorium, [[27, 13], [30, 2], [33, -8]]), walk(rects.auditorium, [[28, 8], [34, 6], [40, 0]]), { route: [polygons.deck[0], polygons.deck[14] || polygons.deck[5], polygons.deck[12]], width: 2 }, { route: [polygons.court[0], polygons.court[8], polygons.court[4]], width: 2 }];
+}
+/** Spots where small groups stand and talk. */
+export function siteGatherings() {
+  const yard = (x, z, n) => ({ ...toWorld(rects.auditorium, x, z), n }), garden = centroidXZ(polygons.gardenMain);
+  return [yard(31, 7, 3), yard(35, 1, 4), yard(30, -3, 3), { x: garden.x - 3, z: garden.z + 2, n: 4 }, { x: garden.x + 5, z: garden.z - 3, n: 3 }];
+}
+export const siteParking = () => [polygons.carPark, polygons.motorYard, polygons.motorYard2, polygons.mallLot, ...mapped.filter(e => isRing(e) && e.tags.amenity === 'parking').map(e => wayPoints(e).slice(0, -1))];
+/** Camera for one of the viewpoints in mhc-data.js. */
+export function presetPose(s) {
+  const place = ([x, y, z]) => { if (s.on) { const q = toWorld(rects[s.on], x, z); return new THREE.Vector3(q.x, y + TERRACE, q.z); } const c = s.at ? centroidXZ(polygons[s.at]) : { x: 0, z: 0 }; return new THREE.Vector3(c.x + x, y + TERRACE, c.z + z); };
+  return { eye: place(s.eye), target: place(s.target), inside: !!s.inside };
+}
+/** Camera for a landmark centred on c. */
+export function focusPose(lm, c) {
+  const s = { entrance: 1, courtyard: 2, pool: 3 }[lm.id]; if (s) return presetPose(presets[s]);
+  const d = { tworivers: 230, mainbuilding: 52, auditorium: 62, canopy: 34, carpark: 52 }[lm.id] || 50, back = lm.id === 'canopy' || lm.id === 'tworivers' ? -1 : 1, up = height(c.x, c.z);
+  return { eye: new THREE.Vector3(c.x - d * .45, up + d * .55, c.z + d * .85 * back), target: new THREE.Vector3(c.x, up + 2.5, c.z), inside: false };
+}
+const hall = rectCorners(rects.auditorium, 3.2);
+/** True for a point inside the auditorium or its corridor. */
+export const inHall = p => p.y < TERRACE + 8 && insidePolygon(p, hall);

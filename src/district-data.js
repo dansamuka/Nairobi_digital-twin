@@ -18,7 +18,7 @@ export function readDistrict(id,data){
   const buildings=data.buildings.map(b=>({id:b.i,points:pts(b.p),holes:(b.o||[]).map(pts),height:b.h,base:b.y||0,by:b.b,parent:b.q,roof:!!b.r,name:b.n,kind:b.k,colour:b.c,built:b.d,description:basis[b.b](b.h,b.l),e:{id:b.i,type:'way',tags:{building:b.k||'yes'}}}));
   const routes=data.roads.map(([wid,highway,name,width,lanes,flags,line])=>{
     const route=pts(line);if(flags&16)route.reverse();const oneway=!!(flags&1||flags&16);
-    return {e:{id:wid,tags:{highway,name,...(lanes?{lanes:String(lanes)}:{}),...(oneway?{oneway:'yes'}:{})}},route,name,width,oneway,ring:!!(flags&2),cut:!!(flags&8),raised:!!(flags&4),lanes:lanes||(oneway?Math.max(1,Math.round(width/3.2)):width>=9?Math.max(2,Math.round(width/6.4)*2):width>=5?2:1)};
+    return {e:{id:wid,tags:{highway,name,...(lanes?{lanes:String(lanes)}:{}),...(oneway?{oneway:'yes'}:{})}},route,name,width,oneway,ring:!!(flags&2),cut:!!(flags&8),raised:!!(flags&4),bare:name==='Northern Bypass',lanes:lanes||(oneway?Math.max(1,Math.round(width/3.2)):width>=9?Math.max(2,Math.round(width/6.4)*2):width>=5?2:1)};
   });
   // The ground is flat here, so ordinary road bridges run at street level; the Expressway and footbridges are raised.
   const walk=r=>['footway','path','steps','pedestrian','cycleway'].includes(r.e.tags.highway),express=r=>r.e.tags.highway.startsWith('motorway');

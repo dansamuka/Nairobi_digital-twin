@@ -7,8 +7,8 @@ import {buildDistrict,districtLife} from '../src/districts.js';
 import {districtLandmarks,districtPlaces} from '../src/district-landmarks.js';
 import {createCampusMaterials} from '../src/campus-visuals.js';
 import {bounds,inside,project,contextBuildings,campusSolids,landmarks,resolveLandmark} from '../src/cbd-spatial.js';
-import {mhcOffset,siteSolids,siteHeight} from '../src/mhc-in-city.js';
-import {mhcOrigin} from '../src/mhc-data.js';
+import {mhcOffset,siteSolids,siteHeight,siteClear,insideHall,chapelViews,chapelService} from '../src/mhc-in-city.js';
+import {mhcOrigin,presets} from '../src/mhc-data.js';
 import {expressRoads} from '../src/cbd-streets.js';
 
 const surfaces=createCampusMaterials(),all=[],cell=30,ids=new Set();
@@ -26,7 +26,10 @@ for(const info of districts){
 assert(all.filter(s=>s.b.by==='infill').every(s=>s.b.id<0&&!s.b.name&&/invented/.test(s.b.description)),'Invented buildings are not marked');assert(data.every(q=>q.info.north||q.d.buildings.every(b=>b.by!=='infill')));
 // The corridor holds both roads up to the bypass, and the chapel stands where its own tab puts it.
 for(const [id,names] of [['gigiri',['Limuru Road','Kiambu Road']],['runda',['Northern Bypass','Runda Drive']],['ruaka',['Limuru Road','Northern Bypass']],['kiambu-road',['Kiambu Road','Northern Bypass']]]){const have=new Set(data.find(q=>q.info.id===id).d.roads.map(r=>r.name));for(const n of names)assert(have.has(n),id+' lacks '+n);}
-{const p=project([mhcOrigin.lon,mhcOrigin.lat]);assert(Math.hypot(p.x-mhcOffset.x,p.z-mhcOffset.z)<1e-6);assert(siteHeight({x:p.x+900,z:p.z})===0);}
+{const p=project([mhcOrigin.lon,mhcOrigin.lat]);assert(Math.hypot(p.x-mhcOffset.x,p.z-mhcOffset.z)<1e-6);assert(siteHeight({x:p.x+900,z:p.z})===0);
+  // Every viewpoint of the chapel tab is on offer here, and the indoor ones really are in the hall.
+  assert(chapelViews.length===presets.length);chapelViews.forEach((v,i)=>{const q=v.pose();assert(q.inside===!!presets[i].inside&&insideHall(q.eye)===q.inside,v.name);});
+  const s=chapelService(false);assert(s.counts.congregation>800&&Math.hypot(s.group.position.x-p.x,s.group.position.z-p.z)<1e-6);}
 for(const p of districtPlaces){assert(!ids.has(p.id)&&!landmarks.some(l=>l.id===p.id),p.id+' is repeated');ids.add(p.id);}
 // The Python builder and the viewer agree on where things are. Coordinates are from the map.
 {const at=(id,lon,lat)=>{const p=project([lon,lat]),b=data.flatMap(q=>q.d.buildings).find(b=>b.id===id),n=Math.min(...b.points.map(q=>Math.hypot(q.x-p.x,q.z-p.z)));assert(n<.4,`${id} is ${n.toFixed(2)} m off`);};at(1189990505,36.808875,-1.293303);at(1189990505,36.808929,-1.292895);}
@@ -41,6 +44,7 @@ const published={britam_tower:200,uap_tower:163,prism_tower:133,upper_hill_chamb
 for(const {info,d} of data){
   const layers=Object.fromEntries(['landscape','buildings','roads','express','foliage'].map(k=>[k,new THREE.Group()])),volumes=new Map(),entries=new Map(),labels=[];
   const built=await buildDistrict(d,{layers,surfaces,name:info.name,register:(id,p,a,b)=>{assert(b>a,id);volumes.set(id,(volumes.get(id)||0)+1);},entry:(e,c,h,id=e.id)=>entries.set(id,{c,h}),label:(...l)=>labels.push(l)});
+  if(info.id==='ruaka')assert(d.buildings.every(b=>b.by!=='infill'||!siteClear(b.points[0])||!siteClear(b.points[2]))&&d.planted.every(p=>!siteClear(p)),'Invented buildings or trees beside the chapel');
   if(info.id==='ruaka')assert(volumes.has('mhc-auditorium')&&entries.has('mhc-auditorium')&&built.groups.buildings.children.some(o=>/compound/.test(o.name)));
   for(const lm of d.landmarks){
     assert(volumes.has(lm.id)&&entries.has(lm.id)&&lm.text&&lm.use,lm.id);const g=built.groups.buildings.children.find(o=>o.name.startsWith(lm.id));assert(g,lm.id+' has no model');g.updateMatrixWorld(true);const box=new THREE.Box3().setFromObject(g),own=bounds(lm.volumes.flatMap(v=>v.points));models++;

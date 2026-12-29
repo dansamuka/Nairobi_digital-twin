@@ -22,6 +22,10 @@ Tab: **Mamlaka Hill Chapel, Ruaka** (direct link `#mamlaka-ruaka`). Code: `src/m
 | Uses of individual buildings, car park ownership | Not confirmed | Low |
 | Windows on unseen walls, furniture, vehicles, people | Illustrative | None |
 
+## In the city view
+
+The chapel portion of the Nairobi CBD tab uses this tab's own contents: compound, interior, Sunday service, strollers, planting, fields, parked vehicles, building heights, places and viewpoints, within 640 m of the site. The grounds, planting and viewpoints are shared code (`src/mhc-site.js`), so a change appears in both. The streets there belong to the city's road network, laid over the same rising ground (`src/mhc-in-city.js`).
+
 ## Alignment
 
 The overhead view and OpenStreetMap differ by about 4.5 m north-south here. The compound is shifted 0.5 m east and 4.5 m south to match the OpenStreetMap roads. Fourteen older OSM outlines inside the site are replaced by the digitised versions.

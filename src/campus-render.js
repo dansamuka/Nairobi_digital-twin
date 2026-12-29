@@ -126,6 +126,8 @@ export function createProgressiveRenderer({ renderer, scene, camera, sun, contro
     },
     setEnabled(value) { enabled = value; if (!value) { const was = sample > 0; stop(); restore(); if (was) renderer.shadowMap.needsUpdate = true; } },
     /** Fewer passes for slower devices; multiples of three. */
+    /** Tighter shadows for close views. */
+    setMinShadow(value) { if (value !== minShadow) { minShadow = value; renderer.shadowMap.needsUpdate = true; } },
     setLimit(value) { limit = value; slow = 0; },
     get refining() { return sample > 0; }
   };

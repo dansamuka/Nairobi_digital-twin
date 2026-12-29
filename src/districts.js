@@ -1,9 +1,10 @@
 // Draws a district around the CBD: façade shells, pitched house roofs, landmark models,
 // streets, ground, planting, traffic and people. Work is split into short steps.
 import * as THREE from 'three';
-import {mergeVertices} from 'three/addons/utils/BufferGeometryUtils.js';
+import {mergeGeometries,mergeVertices} from 'three/addons/utils/BufferGeometryUtils.js';
 import {enhance,facadeMaterial,wallColor,buildingSeed,seededRandom} from './realism.js';
 import {polygon} from './view-geometry.js';
+import {ribbon} from './ribbon.js';
 import {bounds,inside} from './cbd-spatial.js';
 import {addDistrictLandmark} from './district-landmarks.js';
 import {createObstacles,streetPlanSteps,addStreets,addElevated,addLamps,addFrontages,trafficRoads,place} from './cbd-streets.js';
@@ -67,6 +68,8 @@ function ground(group,d,surfaces){
   // The leafy northern suburbs stand on gardens rather than bare earth.
   flat(greens.filter(g=>g.kind==='suburb'),layer(surfaces.base('grass',{color:0xc9bb94})),.006,-27);
   flat(greens.filter(g=>g.kind==='wood'||g.kind==='scrub'),layer(surfaces.base('grass',{color:0x9aa878})),.016,-26);flat(greens.filter(g=>!['wood','scrub','suburb'].includes(g.kind)),layer(surfaces.base('grass')),.022,-25);
+  // The Northern Bypass has red-soil shoulders in place of kerbs.
+  {const soil=d.roads.filter(r=>r.bare);if(soil.length){const m=new THREE.Mesh(mergeGeometries(soil.map(r=>{const g=ribbon(r.route,r.width+5,0,0);return g.index?g.toNonIndexed():g;})),layer(enhance(new THREE.MeshStandardMaterial({color:0x9a6a48,roughness:1}),'weather',{amount:1})));m.position.y=.03;m.renderOrder=-24;m.receiveShadow=true;group.add(m);}}
   const lot=layer(surfaces.base('asphalt'));lot.color.setRGB(1.9,1.8,1.7);flat(d.lots,lot,.04,-20);
   flat(d.waters,layer(enhance(new THREE.MeshStandardMaterial({color:d.places.length?0x4d6552:0x3d8398,roughness:.08,metalness:.25,envMapIntensity:1.3}),'plain')),.05,-18);
 }
@@ -77,7 +80,7 @@ function ground(group,d,surfaces){
  */
 export async function buildDistrict(d,{layers,surfaces,register,entry,label,name}){
   const groups={};for(const k of ['landscape','buildings','roads','express','foliage']){groups[k]=new THREE.Group();groups[k].name=name+' · '+k;layers[k].add(groups[k]);}
-  const site=d.id==='ruaka'?await import('./mhc-in-city.js'):null;if(site)for(const b of d.context)b.up=Math.min(...b.points.map(p=>site.siteHeight(p)));
+  const site=d.id==='ruaka'?await import('./mhc-in-city.js'):null;if(site)site.adoptSite(d);if(site)for(const b of d.context)b.up=Math.min(...b.points.map(p=>site.siteHeight(p)));
   ground(groups.landscape,d,surfaces);const houses=shells(groups.buildings,d.context,surfaces);
   // Buildings beside the chapel stand on its rising ground.
   for(const b of d.context)register('osm-'+(b.parent||b.id),b.points,(b.up||0)+(b.roof?b.height-.3:b.base),(b.up||0)+b.height+(b.roof?.3:0),b);
@@ -96,7 +99,7 @@ export async function buildDistrict(d,{layers,surfaces,register,entry,label,name
   addFrontages(groups.buildings,d.context.filter(b=>(b.height>8||b.name)&&!(b.up>.05)),plan);await pause();
   plantTrees(groups.foliage,[...d.trees,...d.planted].filter(p=>!obstacles.hit(p)&&!plan.covered(p)),911);await pause();
   const woods=d.greens.filter(g=>g.kind==='wood');if(d.places.length&&woods.length){const pools=d.waters.map(w=>w.points);plantTrees(groups.foliage,await inSteps(forest(woods,p=>!obstacles.hit(p)&&!plan.covered(p)&&!pools.some(w=>inside(p,w))&&!site?.siteClear(p))),77,{forest:true});await pause();}
-  if(site)await site.addMhc({groups,surfaces,register,entry,label,pause});
+  if(site)await site.addMhc({groups,surfaces,register,entry,label,pause,blocked:p=>obstacles.hit(p)||plan.covered(p)});
   const names=new Map();for(const r of d.roads){if(!r.name)continue;const L=r.route.slice(1).reduce((s,p,i)=>s+Math.hypot(p.x-r.route[i].x,p.z-r.route[i].z),0),o=names.get(r.name);if(!o||o.L<L)names.set(r.name,{L,mid:r.route[Math.floor(r.route.length/2)],big:/trunk|primary|secondary|tertiary/.test(r.e.tags.highway)});}
   return {site,groups,plan,obstacles,deck,lamps,road,houses,names};
 }
@@ -104,5 +107,5 @@ export async function buildDistrict(d,{layers,surfaces,register,entry,label,name
 export function districtLife(d,built,share,{camera,coarse}){
   if(!share)return [];const k=coarse?.6:1,roads=trafficRoads(d.roads),list=[createTraffic(roads,{limit:Math.round(210*share*k),queue:Math.round((d.places.length?90:260)*share*k),...(built.site?{level:p=>.166+built.site.siteHeight(p)}:{})})];
   const c={x:d.landmarks[0].volumes[0].points[0].x,z:d.landmarks[0].volumes[0].points[0].z};
-  list.push(createPeople([...built.plan.footways,...d.paths.filter(p=>p.e.tags.highway!=='steps')],{limit:Math.round(420*share*k),camera,focus:{...c,r:320,weight:3},gatherings:[],blocked:built.obstacles.hit,onRoad:built.plan.covered,...(built.site?{level:(x,z)=>built.site.siteHeight({x,z})}:{})}));return list;
+  list.push(createPeople([...built.plan.footways,...d.paths.filter(p=>p.e.tags.highway!=='steps')],{limit:Math.round(420*share*k),camera,focus:{...c,r:320,weight:3},gatherings:[],blocked:built.obstacles.hit,onRoad:built.plan.covered,...(built.site?{level:(x,z)=>built.site.siteHeight({x,z})}:{})}));if(built.site)list.push(built.site.chapelPeople(Math.round(138*share*k),camera));return list;
 }

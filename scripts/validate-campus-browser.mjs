@@ -98,6 +98,12 @@ try{
   await until(()=>evaluate("document.querySelector('#city-view .campus-inspector h2').textContent==='Britam Tower'"),'Britam Tower inspector');
   assert(await click('#city-view .cbd-districts button','Ruaka'));
   await until(()=>evaluate("[...document.querySelectorAll('#city-view [data-places=ruaka] button')].some(b=>b.textContent.includes('Mamlaka'))&&!document.querySelector('#city-view [data-district=ruaka][aria-busy]')"),'Ruaka',240_000);
+  // The chapel's hall opens in the city view, and Home leaves it again.
+  assert(await click('#city-view [data-places=ruaka] button','Mamlaka Hill Chapel'));
+  await until(()=>evaluate("document.querySelector('#city-view .campus-inspector h2').textContent.includes('Mamlaka')&&!document.querySelector('#city-view .interior-enter').hidden"),'chapel inspector');
+  assert(await evaluate("[...document.querySelectorAll('#city-view [data-places=ruaka] button')].some(b=>b.textContent==='Sunday worship')"));
+  await evaluate("document.querySelector('#city-view .interior-enter').click()");await delay(3000);
+  await evaluate("document.querySelector('#city-view .nav-home').click()");
   await evaluate("document.querySelector('#tab-campus').click()");
   await until(()=>evaluate("document.querySelector('#tab-campus').getAttribute('aria-selected')==='true' && document.querySelectorAll('#campus-view .campus-viewport canvas').length===1"),'return to campus');
   assert.deepEqual(errors,[],'Unexpected JavaScript/console errors');
