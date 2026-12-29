@@ -50,7 +50,7 @@ Plans are mapped. Storey heights, bays, finishes and roofs are read by proportio
 | Central Bank of Kenya | 106302138 | 30 m · photo | Photo-referenced from KICC; pavilion positions estimated within the outline | [photograph](https://commons.wikimedia.org/wiki/File:Aerial_view_of_the_Nairobi_skyline_from_the_KICC_rooftop_at_golden_hour.jpg) |
 | National Bank Building | 699393576 | 82 m · osm | Photo-referenced from KICC | [photograph](https://commons.wikimedia.org/wiki/File:Aerial_view_of_the_Nairobi_skyline_from_the_KICC_rooftop_at_golden_hour.jpg) |
 
-**Upper Hill** lies outside the mapped extract. Britam, UAP, Kenya Re and CIC keep their earlier simple shapes at recorded points, in their own layer. No independent source was found for the CIC Pension Towers, and Kenya Re's own site describes shorter buildings.
+**Upper Hill**, Westlands and Parklands now have their own mapped extracts; see [`DISTRICTS.md`](DISTRICTS.md). The four earlier Upper Hill shapes show only until Upper Hill has loaded.
 
 ## Heights and main fronts, December 2026
 

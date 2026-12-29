@@ -91,10 +91,15 @@ try{
   await evaluate("(()=>{const l=document.querySelector('#city-view .campus-light');l.value=19.5;l.oninput();const w=document.querySelector('.cbd-weather');w.value='rain';w.onchange();})()");
   await until(()=>evaluate("document.querySelector('#city-view .campus-time').textContent==='19:30'"),'evening lighting');
   assert(await click('#city-view .campus-presets button','City Square'));
+  // A district loads on request, brings its landmark buttons and answers a click on one.
+  assert(await click('#city-view .cbd-districts button','Upper Hill'));
+  await until(()=>evaluate("document.querySelectorAll('#city-view [data-places=upper-hill] button').length===13&&!document.querySelector('#city-view [data-district=upper-hill][aria-busy]')"),'Upper Hill',240_000);
+  assert(await click('#city-view [data-places=upper-hill] button','Britam Tower'));
+  await until(()=>evaluate("document.querySelector('#city-view .campus-inspector h2').textContent==='Britam Tower'"),'Britam Tower inspector');
   await evaluate("document.querySelector('#tab-campus').click()");
   await until(()=>evaluate("document.querySelector('#tab-campus').getAttribute('aria-selected')==='true' && document.querySelectorAll('#campus-view .campus-viewport canvas').length===1"),'return to campus');
   assert.deepEqual(errors,[],'Unexpected JavaScript/console errors');
-  console.log('OK: production browser campus WebGL init, snapshot counts, preset, underground overlay toggle, Hyslop inspector, CBD snapshot, landmark inspector, KICC interior, evening rain and tab switching');
+  console.log('OK: production browser campus WebGL init, snapshot counts, preset, underground overlay toggle, Hyslop inspector, CBD snapshot, landmark inspector, KICC interior, evening rain, Upper Hill on demand and tab switching');
 }catch(error){console.error(browserLog);throw error;}
 finally{
   socket?.close();child.kill();server.close();await delay(300);await rm(profile,{recursive:true,force:true,maxRetries:3,retryDelay:100}).catch(()=>{});

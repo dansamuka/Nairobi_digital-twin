@@ -35,9 +35,9 @@ shell.querySelector('[role=tablist]').addEventListener('keydown',e=>{
 window.addEventListener('hashchange',route);
 // One search box covers every area; an area that is not open yet is loaded on demand.
 const search={catalog:null,async load(){
-  search.catalog??=Promise.all([import('../data/cbd-landmarks.json'),import('./campus-data.js'),import('./mhc-data.js')]).then(([cbd,campus,mhc])=>({cbd:cbd.default.landmarks,campus:campus.landmarks,mhc:mhc.landmarks})).catch(err=>{search.catalog=null;throw err;});
+  search.catalog??=Promise.all([import('../data/cbd-landmarks.json'),import('./campus-data.js'),import('./mhc-data.js'),import('./district-landmarks.js')]).then(([cbd,campus,mhc,outer])=>({cbd:[...cbd.default.landmarks,...outer.districtPlaces],campus:campus.landmarks,mhc:mhc.landmarks})).catch(err=>{search.catalog=null;throw err;});
   const catalog=await search.catalog;
-  return views.flatMap(v=>(v.view?.places?.()||catalog[v.id]).map(({id,name,short})=>({id,name,short,view:v.id,area:v.label})));
+  return views.flatMap(v=>(v.view?.places?.()||catalog[v.id]).map(({id,name,short,area})=>({id,name,short,view:v.id,area:area||v.label})));
 }};
 createSearch(shell.querySelector('.view-tabs'),{load:search.load,async choose(place){
   const v=views.find(x=>x.id===place.view);if(activeView!==v.id){navigate(v.id);selectView(v.id);}

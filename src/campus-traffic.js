@@ -55,13 +55,13 @@ export function createTrafficLayer({isActive}){
   const scene=new THREE.Scene(),sun=new THREE.DirectionalLight(0xffffff,3),sky=new THREE.HemisphereLight(0xffffff,0x8c7a5c,1),media=q=>!!globalThis.matchMedia?.(q).matches;
   scene.add(sun,sky);
   const coarse=media('(pointer: coarse)'),direction=new THREE.Vector3(.3,.8,-.3);
-  const actors=[];let traffic=null,flyover=null,people=null,view=null,moves=!media('(prefers-reduced-motion: reduce)'),frame=0,last=0;
-  const running=()=>isActive()&&moves&&scene.visible&&(traffic||flyover||people||actors.length);
+  const actors=[];let traffic=null,flyover=null;const fleets=new Map();let people=null,view=null,moves=!media('(prefers-reduced-motion: reduce)'),frame=0,last=0;
+  const running=()=>isActive()&&moves&&scene.visible&&(traffic||flyover||people||fleets.size||actors.length);
   // Up to 60 frames a second, or 30 on phones to save power.
   function tick(now){
     frame=0;if(!running())return;
     frame=requestAnimationFrame(tick);if(now-last<(coarse?31:14))return;
-    const dt=Math.min(.1,(now-last)/1000);last=now;traffic?.update(dt);flyover?.update(dt);people?.update(dt);for(const a of actors)a.update(dt);if(traffic)traffic.model.walkers=people?onRoad():[];view?.animate();
+    const dt=Math.min(.1,(now-last)/1000);last=now;traffic?.update(dt);flyover?.update(dt);for(const f of fleets.values()){const on=f.active();for(const a of f.actors){a.group.visible=on;if(on)a.update(dt);}}people?.update(dt);for(const a of actors)a.update(dt);if(traffic)traffic.model.walkers=people?onRoad():[];view?.animate();
   }
   // Where the vehicles are, for people about to cross; and who is on the road, for drivers.
   const vehicles=()=>traffic?traffic.model.vehicles.filter(v=>v.active&&v.trip?.stage!=='parked').map(v=>({...traffic.model.pose(v),v:v.v})):[];
@@ -83,6 +83,12 @@ export function createTrafficLayer({isActive}){
       if(flyover){flyover.setSun(direction);flyover.group.name='Expressway traffic';scene.add(flyover.group);}layer.run();
     },
     get flyover(){return flyover;},
+    /** Vehicles and people of another part of the city, moving only while `active()`. */
+    setFleet(key,list,active){
+      for(const a of fleets.get(key)?.actors||[]){scene.remove(a.group);a.dispose();}fleets.delete(key);
+      if(list.length){fleets.set(key,{actors:list,active});for(const a of list){a.setSun?.(direction);scene.add(a.group);}}layer.run();
+    },
+    fleets,coarse,
     /** Other moving things drawn with the traffic: {group, update(dt)}. */
     addActors(a){actors.push(a);scene.add(a.group);},
     /** People on the footways; fewer on touch devices. */
@@ -96,7 +102,7 @@ export function createTrafficLayer({isActive}){
     bindToggle(input){input.checked=moves;input.onchange=()=>{moves=input.checked;layer.run();};},
     setLighting(source,ambient,{direction:d,color,intensity}){
       direction.copy(d);sun.position.copy(d);sun.color.set(color);sun.intensity=intensity;sky.color.copy(ambient.color);sky.groundColor.copy(ambient.groundColor);sky.intensity=ambient.intensity;
-      scene.environment=source.environment;scene.environmentIntensity=source.environmentIntensity;scene.fog=source.fog;traffic?.setSun(d);flyover?.setSun(d);people?.setSun(d);
+      scene.environment=source.environment;scene.environmentIntensity=source.environmentIntensity;scene.fog=source.fog;traffic?.setSun(d);flyover?.setSun(d);for(const f of fleets.values())for(const a of f.actors)a.setSun?.(d);people?.setSun(d);
     }
   };
   return layer;

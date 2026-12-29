@@ -90,15 +90,17 @@ export function blend(index, p) {
 }
 const CELL = .5, PAVED = 2.38;
 /** Corner surfaces and outlines around every place where carriageways meet. */
-function junctionShapes(roads, index, obstructed) {
+function* junctionShapes(roads, index, obstructed) {
   const marked = new Set(), values = new Map(), id = (i, j) => (i + 40000) * 100000 + j + 40000, tris = [], pavement = [], lines = { paint: [], kerb: [] };
   const value = (i, j) => { const k = id(i, j); let v = values.get(k); if (!v) values.set(k, v = blend(index, { x: i * CELL, z: j * CELL })); return v; };
-  roads.forEach((r, road) => { for (const side of [-1, 1]) for (const p of march(offsetLine(r.route, side * r.width / 2), 1.5)) {
+  for (const [road, r] of roads.entries()) { yield; for (const side of [-1, 1]) for (const p of march(offsetLine(r.route, side * r.width / 2), 1.5)) {
     const own = { x: p.uz, z: -p.ux }; if (!index.field(p).some(o => o.road !== road && o.past < 3.2 && o.d < 6.5 && Math.abs(own.x * o.z - own.z * o.x) > .16)) continue;
     const i = Math.round(p.x / CELL), j = Math.round(p.z / CELL); for (let a = -7; a <= 7; a++) for (let b = -7; b <= 7; b++) marked.add(id(i + a, j + b));
-  } });
+  } }
+  let count = 0;
   const segments = { paint: [], kerb: [] };
   for (const k of marked) {
+    if (!(++count & 255)) yield;
     const i = Math.floor(k / 100000) - 40000, j = k % 100000 - 40000, corner = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]], v = corner.map(([a, b]) => value(a, b)), at = corner.map(([a, b]) => ({ x: a * CELL, z: b * CELL }));
     const clip = (poly, level, below) => { const out = []; poly.forEach((p, e) => { const q = poly[(e + 1) % poly.length], a = p.d - level, b = q.d - level, on = below ? a < 0 : a >= 0, next = below ? b < 0 : b >= 0; if (on) out.push(p); if (on !== next) { const t = a / (a - b); out.push({ x: p.x + (q.x - p.x) * t, z: p.z + (q.z - p.z) * t, d: level }); } }); return out; }, fan = (poly, list) => { for (let q = 2; q < poly.length; q++) list.push([poly[0], poly[q - 1], poly[q]]); };
     const cross = (level, f) => { const out = []; for (let e = 0; e < 4; e++) { const n = (e + 1) % 4, a = v[e].d - level, b = v[n].d - level; if (a < 0 !== b < 0) { const t = a / (a - b); out.push({ x: at[e].x + (at[n].x - at[e].x) * t, z: at[e].z + (at[n].z - at[e].z) * t }); } } return f(out); };
@@ -134,7 +136,10 @@ export function offsetLine(route, offset) {
   return route.map((p, i) => { const a = route[Math.max(0, i - 1)], b = route[Math.min(route.length - 1, i + 1)], l = hyp(a, b) || 1; return { ...p, x: p.x + (b.z - a.z) / l * offset, z: p.z - (b.x - a.x) / l * offset }; });
 }
 
-export function roadDetails(input, { obstructed = () => false } = {}) {
+/** Run a job written in steps to its end. */
+export const finish = job => { let s; do s = job.next(); while (!s.done); return s.value; };
+export const roadDetails = (...a) => finish(roadDetailSteps(...a));
+export function* roadDetailSteps(input, { obstructed = () => false } = {}) {
   const roads = joinRoads(input).map(r => ({ ...r, mapped: r.route, route: roundRoute(r.route) })), index = new RoadIndex(roads), nodes = new Map();
   const edges = [], kerbs = [], dashes = [], stops = [];
   roads.forEach((r, road) => {
@@ -159,21 +164,22 @@ export function roadDetails(input, { obstructed = () => false } = {}) {
       const d = across + 2.6, span = a.r.oneway ? a.half * 2 - .9 : a.half - .5, shift = a.r.oneway ? 0 : a.half / 2; stops.push({ x: p.x + a.x * d - a.z * shift, z: p.z + a.z * d + a.x * shift, angle: Math.atan2(a.x, a.z), length: span });
     }
   }
-  const shapes = junctionShapes(roads, index, obstructed); edges.push(...shapes.lines.paint); kerbs.push(...shapes.lines.kerb);
+  const shapes = yield* junctionShapes(roads, index, obstructed); edges.push(...shapes.lines.paint); kerbs.push(...shapes.lines.kerb);
   const runs = (line, keep, push) => { let from = -1; for (let i = 0; i <= line.length; i++) { const on = i < line.length && keep(line[i]); if (on && from < 0) from = i; else if (!on && from >= 0) { if (i - from > 1) push(line.slice(Math.max(0, from - 1), i + 1)); from = -1; } } };
-  roads.forEach((r, road) => {
+  for (const [road, r] of roads.entries()) {
+    yield;
     const total = r.route.slice(1).reduce((s, p, i) => s + hyp(p, r.route[i]), 0), clear = p => !shapes.marked(p) && !index.covered(p, road);
     for (const side of [-1, 1]) {
       if (r.painted) runs(march(offsetLine(r.route, side * (r.width / 2 - .23)), .8), clear, line => edges.push({ line }));
       if (r.kerb) runs(march(offsetLine(r.route, side * (r.width / 2 + .09)), .8), p => clear(p) && !obstructed(p), line => kerbs.push({ line }));
     }
-    const lanes = r.lanes || Math.max(1, Math.round(r.width / 3.2)); if (!r.painted || lanes < 2 || lanes > 8) return;
+    const lanes = r.lanes || Math.max(1, Math.round(r.width / 3.2)); if (!r.painted || lanes < 2 || lanes > 8) continue;
     // The wider road keeps its lane lines past a side turning; equal roads both stop.
     const crossed = p => index.covered(p, road, .2, o => o.width >= r.width - .5) || stops.some(q => hyp(p, q) < 3.4);
     for (let j = 1; j < lanes; j++) {
       const line = march(offsetLine(r.route, r.width * (j / lanes - .5)), 1); for (let i = 4; i + 3 < line.length && line[i].d < total - 3; i += 9) { const p = line[i + 1]; if (![line[i], p, line[i + 3]].some(crossed)) dashes.push({ x: p.x, z: p.z, angle: Math.atan2(p.ux, p.uz), length: 3 }); }
     }
-  });
+  }
   return { roads, corners: shapes.tris, pavement: shapes.pavement, marked: shapes.marked, edges, kerbs, dashes, stops, index };
 }
 
