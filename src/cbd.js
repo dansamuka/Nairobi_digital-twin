@@ -8,6 +8,7 @@ import {createCampusMaterials} from './campus-visuals.js';
 import {createSkyKit,enhance,enhanceTree,facadeMaterial,tagBuilding,wallColor,buildingSeed,buildTrees} from './realism.js';
 import {createProgressiveRenderer} from './campus-render.js';
 import {createTrafficLayer} from './campus-traffic.js';
+import {guardContext} from './context-guard.js';
 import {addCampusLife,parkingPlacements} from './campus-life.js';
 import {inTheWay} from './parking.js';
 import {createInteriorView} from './campus-interior-view.js';
@@ -86,9 +87,9 @@ export function createCbd(host){
   const interior=createInteriorView(host,camera,controls,renderer,{interiors:{...cbdInteriors,...campusInteriors},sources:{...cbdInteriorSources,...interiorSources},buildFloor:(id,...rest)=>id==='kicc'?buildKiccFloor(id,...rest):buildInteriorFloor(id,...rest),
     onEnter(){stopTour();controls.setMode('orbit');view.setEnabled(false);},onExit(){controls.setMode('earth');view.setEnabled(active);view.invalidate();requestDraw();traffic.run();},redraw:requestDraw});
   const labelPane=document.createElement('div');labelPane.className='campus-labels';viewport.append(labelPane);
-  const labels=[],entries=new Map(),volumes=[],listButtons=new Map();
+  const labels=[],standLabels=[],entries=new Map(),volumes=[],listButtons=new Map();
 
-  function addLabel(name,x,y,z,click,{near=Infinity,road=false,...extra}={}){const el=document.createElement(click?'button':'span');el.className='campus-label'+(click?'':' road-label');el.textContent=name;if(click)el.onclick=click;labelPane.append(el);const l={el,x,y,z,near,road,...extra};labels.push(l);return l;}
+  function addLabel(name,x,y,z,click,{near=Infinity,road=false,...extra}={}){const el=document.createElement(click?'button':'span');el.className='campus-label'+(click?'':' road-label');el.textContent=name;el.hidden=true;if(click)el.onclick=click;labelPane.append(el);const l={el,x,y,z,near,road,...extra};labels.push(l);return l;}
   function draw(){pending=false;if(!active)return;skyKit.sky.position.set(camera.position.x,0,camera.position.z);if(chapel&&!interior.active){const p=camera.position,low=chapel.siteWalk(p)+.7;if(chapel.siteClear(p)&&p.y<low){p.y=low;camera.lookAt(controls.target);}service.watch(camera);if(!Number($('.cbd-activity').value))service.group.visible=false;}if(rain.group.visible)rain.group.position.set(camera.position.x,Math.max(0,camera.position.y-34),camera.position.z);if(interior.active)interior.draw();else view.draw();}
   function requestDraw(){if(active&&!pending){pending=true;requestAnimationFrame(draw);}}
   function placeLabels(){
@@ -170,6 +171,9 @@ export function createCbd(host){
     const canopy=new THREE.Mesh(mergeGeometries(roofs),surfaces.base('roofMetal',{color:0xa9604c,side:THREE.DoubleSide}));canopy.castShadow=canopy.receiveShadow=true;canopy.name='Mapped open roofs';layers.buildings.add(canopy);roofs.forEach(g=>g.dispose());
     place(layers.buildings,new THREE.CylinderGeometry(.12,.12,1,8),enhance(new THREE.MeshStandardMaterial({color:0x8d8f8c})),context.filter(b=>b.posts).flatMap(b=>b.posts.map(p=>({x:p.x,y:b.height/2,z:p.z,s:[1,b.height,1]}))),'Illustrative canopy posts');
     for(const b of [...named.values()].sort((a,c)=>c.height-a.height)){const id='osm-'+(b.parent||b.id);if(entries.has(id))continue;const c=centroid(b.points);entries.set(id,{id,name:b.name,short:b.name,center:c,height:b.height,context:true});addLabel(b.name,c.x,b.height+3,c.z,()=>inspect(id),{near:b.height>45?900:420});}
+    addStandIns();
+  }
+  function addStandIns(){
     for(const s of addUpperHill(layers.skyline,manifest.landmarks)){
       const l=s.lm,b=s.box;register(l.id,[{x:l.local_x_m-18,z:l.local_z_m-18},{x:l.local_x_m+18,z:l.local_z_m-18},{x:l.local_x_m+18,z:l.local_z_m+18},{x:l.local_x_m-18,z:l.local_z_m+18}],0,b.max.y,null,{skyline:true});
       entries.set(l.id,{id:l.id,name:l.canonical_name,short:l.canonical_name,center:{x:l.local_x_m,z:l.local_z_m},height:b.max.y,skyline:true,details:{name:l.canonical_name,rows:[['Area','Upper Hill, outside the mapped extract'],['Location','Recorded point only · '+l.location_confidence+' confidence'],['Geometry','Simple illustrative shape without a mapped outline']],notes:l.notes||'',links:(l.sources||[]).filter(u=>/^https:/.test(u)).map(u=>['Reference',u])}});
@@ -181,34 +185,61 @@ export function createCbd(host){
   // ------------------------------------------------ the districts around it
   // Each district loads by itself: one after another on a computer, and only when asked
   // for or approached on a phone. Until Upper Hill arrives, simple shapes mark its towers.
-  const loaded=new Map(),loading=new Map(),standLabels=[];let queue=Promise.resolve();
+  const loaded=new Map(),loading=new Map(),homeOf=new Map(districtOf);let queue=Promise.resolve();
+  // A phone keeps this many districts at once; the farthest makes way for the next one.
+  const ROOM=globalThis.__twinRoom||(traffic.coarse?4:Infinity);
   const districtLayers={};for(const k of ['landscape','buildings','roads','express','foliage']){const g=districtLayers[k]=new THREE.Group();g.name='Districts · '+k;layers[k].add(g);}
   const outer=new Map();
   const seenDistricts=()=>layers.skyline.visible;
   function clearStandIns(){
-    for(const l of standLabels)l.gone=true;for(let i=volumes.length;i--;)if(volumes[i].skyline)volumes.splice(i,1);
+    dropLabels(l=>standLabels.includes(l));standLabels.length=0;for(let i=volumes.length;i--;)if(volumes[i].skyline)volumes.splice(i,1);
     for(const [id,e] of entries)if(e.skyline)entries.delete(id);
-    layers.skyline.clear();if(selected&&!entries.has(selected))inspect(null);
+    release(layers.skyline);layers.skyline.clear();if(selected&&!entries.has(selected))inspect(null);
   }
-  async function addDistrict(info){
+  function dropLabels(test){for(let i=labels.length;i--;)if(test(labels[i])){labels[i].el.remove();labels.splice(i,1);}}
+  /** Free the graphics memory of everything in a group. Shared parts are uploaded again when next drawn; `own` also frees textures made for this group alone. */
+  function release(group,own=false){
+    const shared=new Set(Object.values(surfaces.maps));
+    group.traverse(o=>{o.geometry?.dispose();if(o.isInstancedMesh)o.dispose();for(const m of [o.material].flat())if(m){if(own)for(const t of Object.values(m))if(t?.isTexture&&!shared.has(t))t.dispose();m.dispose();}});
+  }
+  /** Take a district out of the scene, the lists and memory. Its place buttons stay and load it again. */
+  function removeDistrict(id){
+    const {d,built}=outer.get(id);outer.delete(id);loaded.delete(id);loading.delete(id);traffic.setFleet(id,[]);
+    const gone=new Set();for(let i=volumes.length;i--;)if(volumes[i].district===d){gone.add(volumes[i].id);volumes.splice(i,1);}
+    for(const [key,e] of entries)if(e.home===id){gone.add(key);entries.delete(key);}
+    dropLabels(l=>l.home===id);if(gone.has(hovered))hovered=null;if(gone.has(selected))inspect(null);else paint();
+    if(built.site){traffic.setFleet('chapel',[]);release(service.group,true);chapel=service=null;for(const g of layers.life.children.filter(g=>/^Mamlaka Hill Chapel/.test(g.name))){release(g,true);g.removeFromParent();}for(const b of host.querySelectorAll('[data-chapel]'))b.remove();}
+    for(const g of Object.values(built.groups)){release(g,!!built.site);g.removeFromParent();}
+    if(id==='upper-hill'){addStandIns();enhanceTree(layers.skyline);}
+    liveExpress();view.invalidate();requestDraw();
+  }
+  /** Before a district is built, let go of those farthest from it, or from the viewer when it was merely approached. */
+  function makeRoom(info,nearby){
+    while(outer.size>=ROOM){
+      const away=o=>nearby?reach(o.info):Math.hypot(o.info.centre.x-info.centre.x,o.info.centre.z-info.centre.z),far=[...outer.values()].filter(o=>!(o.built.site&&inChapel())).sort((a,b)=>away(b)-away(a))[0];
+      if(!far)return;removeDistrict(far.info.id);
+    }
+  }
+  async function addDistrict(info,nearby){
+    makeRoom(info,nearby);
     const d=readDistrict(info.id,(await info.load()).default),date=d.metadata.extracted;if(info.id==='upper-hill')clearStandIns();
     const built=await buildDistrict(d,{layers:districtLayers,surfaces,name:info.name,
       register:(id,points,y0,y1,b)=>register(id,points,y0,y1,b,{district:d}),
-      label:(name,x,y,z,id,near)=>addLabel(name,x,y,z,()=>inspect(id),{near,district:true}),
+      label:(name,x,y,z,id,near)=>addLabel(name,x,y,z,()=>inspect(id),{near,district:true,home:info.id}),
       entry(item,center,height,id=item.id,span=0){
-        if(entries.has(id))return;if(item.details){entries.set(id,{...item,center,height,span,area:info.name});if(item.listed)addPlace(id,info.id);return;}const lm=!!item.ways;
-        entries.set(id,{id,name:item.name,short:item.short||item.name,center,height,span,context:!lm,area:info.name,...(lm?{details:{name:item.name,rows:[['Area',info.name],['Primary use',item.use],['Location',item.volumes.length>1?item.volumes.length+' mapped outlines and parts':'Mapped outline'],['Map source','way '+item.ways.join(', ')+' · snapshot '+date],['Height',item.note||item.volumes.reduce((a,b)=>b.height>a.height?b:a).description],...(item.identity?[['Identity',item.identity]]:[]),['Architecture',item.text],['Model confidence',item.seen?'Outline mapped; façade read from the reference photograph, unseen sides assumed':'Outline mapped; façade illustrative']],notes:'',links:[...(item.photo?[['Reference photograph',commons(item.photo)]]:[]),['Source geometry','https://www.openstreetmap.org/way/'+item.ways[0]]]}}:{})});
+        if(entries.has(id))return;if(item.details){entries.set(id,{...item,center,height,span,area:info.name,home:info.id});if(item.listed)addPlace(id,info.id);return;}const lm=!!item.ways;
+        entries.set(id,{id,name:item.name,short:item.short||item.name,center,height,span,context:!lm,area:info.name,home:info.id,...(lm?{details:{name:item.name,rows:[['Area',info.name],['Primary use',item.use],['Location',item.volumes.length>1?item.volumes.length+' mapped outlines and parts':'Mapped outline'],['Map source','way '+item.ways.join(', ')+' · snapshot '+date],['Height',item.note||item.volumes.reduce((a,b)=>b.height>a.height?b:a).description],...(item.identity?[['Identity',item.identity]]:[]),['Architecture',item.text],['Model confidence',item.seen?'Outline mapped; façade read from the reference photograph, unseen sides assumed':'Outline mapped; façade illustrative']],notes:'',links:[...(item.photo?[['Reference photograph',commons(item.photo)]]:[]),['Source geometry','https://www.openstreetmap.org/way/'+item.ways[0]]]}}:{})});
         if(lm)addPlace(id,info.id);
       }});
-    if(built.site){chapel=built.site;service=chapel.chapelService(traffic.coarse);traffic.setFleet('chapel',[service],()=>seenDistricts()&&service.group.visible);chapel.parkChapel(layers.life);const list=$('.cbd-districts [data-places="'+info.id+'"]'),title=document.createElement('div');title.className='panel-title';title.textContent='Chapel viewpoints';list.append(title,...chapel.chapelViews.map(v=>{const b=document.createElement('button');b.className='camera-button';b.textContent=v.name;b.onclick=()=>chapelView(v);return b;}));}
-    outer.set(info.id,{info,d,built});for(const [name,{mid,big}] of built.names)addLabel(name,mid.x,3,mid.z,null,{near:big?(info.north?1500:900):300,road:true,district:true});
-    for(const [name,kind,x,z] of d.places)addLabel(name,x,14,z,null,{near:['town','suburb'].includes(kind)?3600:1300,road:true,district:true});
-    {const parks=new Map();for(const g of d.greens){if(!g.name)continue;const [a,b,c,e]=bounds(g.points),size=(b-a)*(e-c);if(size>9e4&&size>(parks.get(g.name)?.size||0))parks.set(g.name,{size,c:centroid(g.points)});}for(const [name,{c}] of parks)addLabel(name,c.x,16,c.z,null,{near:3600,road:true,district:true});}
+    if(built.site){chapel=built.site;service=chapel.chapelService(traffic.coarse);traffic.setFleet('chapel',[service],()=>seenDistricts()&&service.group.visible);chapel.parkChapel(layers.life);const list=$('.cbd-districts [data-places="'+info.id+'"]'),title=document.createElement('div');title.className='panel-title';title.textContent='Chapel viewpoints';title.dataset.chapel='';list.append(title,...chapel.chapelViews.map(v=>{const b=document.createElement('button');b.className='camera-button';b.dataset.chapel='';b.textContent=v.name;b.onclick=()=>chapelView(v);return b;}));}
+    outer.set(info.id,{info,d,built});for(const [name,{mid,big}] of built.names)addLabel(name,mid.x,3,mid.z,null,{near:big?(info.north?1500:900):300,road:true,district:true,home:info.id});
+    for(const [name,kind,x,z] of d.places)addLabel(name,x,14,z,null,{near:['town','suburb'].includes(kind)?3600:1300,road:true,district:true,home:info.id});
+    {const parks=new Map();for(const g of d.greens){if(!g.name)continue;const [a,b,c,e]=bounds(g.points),size=(b-a)*(e-c);if(size>9e4&&size>(parks.get(g.name)?.size||0))parks.set(g.name,{size,c:centroid(g.points)});}for(const [name,{c}] of parks)addLabel(name,c.x,16,c.z,null,{near:3600,road:true,district:true,home:info.id});}
     enhanceTree(scene);loaded.set(info.id,true);detail(true);liveDistrict(info.id);liveExpress();lighting();
   }
-  function loadDistrict(id){
+  function loadDistrict(id,nearby=false){
     if(!loading.has(id)){const info=districts.find(d=>d.id===id),b=$('.cbd-districts [data-district="'+id+'"]');b?.setAttribute('aria-busy','true');
-      const job=queue.then(()=>addDistrict(info)).then(()=>{b?.removeAttribute('aria-busy');});queue=job.catch(e=>{console.error(e);loading.delete(id);b?.removeAttribute('aria-busy');});loading.set(id,job);}
+      const job=queue.then(()=>addDistrict(info,nearby)).then(()=>{b?.removeAttribute('aria-busy');});queue=job.catch(e=>{console.error(e);loading.delete(id);b?.removeAttribute('aria-busy');});loading.set(id,job);}
     return loading.get(id);
   }
   function reach(info){const p=controls.target,q=camera.position;return Math.min(Math.hypot(p.x-info.centre.x,p.z-info.centre.z),Math.hypot(q.x-info.centre.x,q.y,q.z-info.centre.z))-info.radius;}
@@ -217,7 +248,14 @@ export function createCbd(host){
     let changed=force;for(const {info,built} of outer.values()){const far=reach(info),{groups}=built;for(const [list,limit] of [[groups.roads.children.filter(m=>!/carriageways/.test(m.name)),1100],[[groups.foliage],2600]])for(const m of list){const on=far<limit;if(m.visible!==on){m.visible=on;changed=true;}}}
     if(changed)view.invalidate();
   }
-  function approach(){if(!plan||interior.active||!active)return;detail();for(const info of districts)if(!loading.has(info.id)&&reach(info)<(info.north?600:250))loadDistrict(info.id).catch(()=>{});}
+  function approach(){
+    if(!plan||interior.active||!active)return;detail();
+    for(const info of districts.filter(i=>!loading.has(i.id)&&reach(i)<(i.north?600:250)).sort((a,b)=>reach(a)-reach(b))){
+      // With no room left, change places only for a district that is clearly nearer, one at a time.
+      if(loading.size>=ROOM&&(loading.size>loaded.size||![...outer.values()].some(o=>reach(o.info)>reach(info)+400)))return;
+      loadDistrict(info.id,true).then(()=>{if(ROOM<districts.length)approach();}).catch(()=>{});
+    }
+  }
   function liveDistrict(id){
     const {info,d,built}=outer.get(id),share=Number($('.cbd-activity').value)/100;
     traffic.setFleet(id,districtLife(d,built,share,{camera,coarse:traffic.coarse}),()=>seenDistricts()&&reach(info)<500);
@@ -229,7 +267,7 @@ export function createCbd(host){
   function chapelView(v,fly=true){stopTour();inspect(null);const q=v.pose();enterHall(q.inside);controls.flyTo(q.eye,q.target,fly?{}:{duration:0});requestDraw();}
   async function visitDistrict(id){stopTour();enterHall(false);inspect(null);const {view:v}=districts.find(d=>d.id===id);controls.flyTo(new THREE.Vector3(...v.eye),new THREE.Vector3(...v.at),{});requestDraw();await loadDistrict(id);}
   function addPlace(id,district){
-    if(listButtons.has(id))return;const e=entries.get(id),b=document.createElement('button');b.className='camera-button';b.textContent=e.name;b.onclick=()=>{stopTour();goTo(id);};
+    if(district)homeOf.set(id,district);if(listButtons.has(id))return;const e=entries.get(id),b=document.createElement('button');b.className='camera-button';b.textContent=e.name;b.onclick=()=>{stopTour();goTo(id);};
     if(district)$('.cbd-districts [data-places="'+district+'"]').append(b);else $('.campus-list').append(b);listButtons.set(id,b);
   }
   function buildCampus(){
@@ -303,7 +341,7 @@ export function createCbd(host){
     return best;
   }
   async function goTo(id,fly=true){
-    enterHall(false);    const home=districtOf.get(id);if(home&&!loaded.has(home)){const {view:v}=districts.find(d=>d.id===home);if(fly){controls.flyTo(new THREE.Vector3(...v.eye),new THREE.Vector3(...v.at),{});requestDraw();}await loadDistrict(home);}
+    enterHall(false);    const home=homeOf.get(id);if(home&&!loaded.has(home)){const {view:v}=districts.find(d=>d.id===home);if(fly){controls.flyTo(new THREE.Vector3(...v.eye),new THREE.Vector3(...v.at),{});requestDraw();}await loadDistrict(home);}
     const e=entries.get(id);if(!e)return;inspect(id);if(e.pose){const q=e.pose();controls.flyTo(q.eye,q.target,fly?{}:{duration:0});requestDraw();return;}const h=e.height,d=Math.max(e.context?52:70,h*1.45+22,(e.span||0)*1.15+30),{x,z}=e.center,side={parliament:[1,.2],holy_family:[-1,.35],nairobi_station:[-.5,-.95],supreme_court:[-1,.35],city_hall:[.45,1],national_archives:[-1,.2],im_bank_tower:[.8,.75]}[id]||e.side||(e.area?openSide(id,e,d):[-.62,.82]),l=Math.hypot(...side);
     controls.flyTo(new THREE.Vector3(x+side[0]/l*d,h*.55+d*.34,z+side[1]/l*d),new THREE.Vector3(x,h*.42,z),fly?{}:{duration:0});requestDraw();}
   function goHome(fly=true){enterHall(false);controls.flyTo(new THREE.Vector3(-430,265,560),new THREE.Vector3(-20,28,-30),fly?{}:{duration:0});requestDraw();}
@@ -323,7 +361,7 @@ export function createCbd(host){
   canvas.addEventListener('pointermove',e=>{if(e.buttons||interior.active||e.timeStamp-lastHover<40)return;lastHover=e.timeStamp;const id=pick(e);if(id!==hovered){hovered=id;canvas.style.cursor=id?'pointer':'grab';paint();}});
   canvas.addEventListener('pointerleave',()=>{start=null;if(hovered){hovered=null;paint();}});
   host.querySelectorAll('[data-layer]').forEach(el=>el.onchange=()=>{const k=el.dataset.layer;if(k==='labels')labelVisible=el.checked;else{layers[k].visible=el.checked;for(const [n,g] of Object.entries(districtLayers))g.visible=layers.skyline.visible;traffic.setVisible(layers.roads.visible&&layers.life.visible);view.invalidate();}requestDraw();});
-  traffic.bindToggle($('.campus-traffic'));
+  traffic.bindToggle($('.campus-traffic'));guardContext(renderer.domElement,viewport,()=>{skyKey='';lighting();resize();});
   let queued=0;const relight=()=>{if(!queued)queued=requestAnimationFrame(()=>{queued=0;lighting();});};
   $('.campus-light').oninput=relight;$('.cbd-weather').onchange=relight;$('.cbd-activity').oninput=e=>{$('.cbd-density').textContent=e.target.value+'%';};$('.cbd-activity').onchange=()=>{if(mapped){populate();lighting();}};
   $('.cbd-quality').onchange=e=>{const q=qualities[e.target.value];renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,q.dpr));sun.shadow.mapSize.set(q.shadow,q.shadow);sun.shadow.map?.dispose();sun.shadow.map=null;view.setLimit(q.limit);view.invalidate();resize();};
@@ -337,6 +375,6 @@ export function createCbd(host){
   goHome(false);lighting();
   // Buildings show first; streets, trees and traffic follow a moment later.
   setTimeout(()=>{buildStreets();if(!traffic.coarse)setTimeout(()=>{(async()=>{for(const d of districts){if(d.north)continue;while(!active||interior.active)await new Promise(r=>setTimeout(r,1000));await loadDistrict(d.id).catch(()=>{});}})();},1500);},60);
-  if(import.meta.env?.DEV||globalThis.__twinDebug)globalThis.twin={controls,camera,traffic,view,scene,THREE,layers,volumes,entries,lighting,goTo,interior,ready:()=>!!plan,districts:loaded,loadDistrict,visitDistrict,outer,chapelView,chapel:()=>chapel};
+  if(import.meta.env?.DEV||globalThis.__twinDebug)globalThis.twin={controls,camera,traffic,view,scene,THREE,layers,volumes,entries,lighting,goTo,interior,ready:()=>!!plan,districts:loaded,loadDistrict,removeDistrict,labels,renderer,visitDistrict,outer,chapelView,chapel:()=>chapel};
   return {goTo,places:()=>{const all=new Map(districtPlaces.map(p=>[p.id,p]));for(const e of entries.values())if(!e.campus&&!e.skyline)all.set(e.id,{id:e.id,name:e.name,short:e.short,area:e.area});return [...all.values()];},setActive(value){active=value;view.setEnabled(value&&!interior.active);if(value){resize();hud.refresh();traffic.run();}else{stopTour();controls.stop();}}};
 }

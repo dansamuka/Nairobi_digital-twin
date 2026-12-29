@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { EarthControls } from './earth-controls.js';
 import { createEarthHud, createPanels, layoutLabels } from './earth-hud.js';
+import { guardContext } from './context-guard.js';
 import { landmarks, corridors, presets } from './campus-data.js';
 
 import { createCampusMaterials, addTrees } from './campus-visuals.js';
@@ -257,7 +258,7 @@ export function createCampus(host){
     traffic.setLighting(scene,ambient,{direction,color,intensity});
     renderer.toneMappingExposure=exposure;$('.campus-time').textContent=name;view.invalidate();requestDraw();
   }
-  traffic.bindToggle($('.campus-traffic'));
+  traffic.bindToggle($('.campus-traffic'));guardContext(renderer.domElement,viewport,()=>{lighting(Number($('.campus-light').value));resize();});
   $('.campus-light').oninput=e=>lighting(Number(e.target.value));
   $('.clean-toggle').onclick=e=>{const on=host.classList.toggle('clean-view');e.currentTarget.textContent=on?'Show panels':'Hide panels';e.currentTarget.setAttribute('aria-pressed',String(on));requestDraw();};
   const shell=host.firstElementChild,home=()=>{inspect(null);jump(presets[0]);};

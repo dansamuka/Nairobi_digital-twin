@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A made-up skyline and its reflection: the city and its twin. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#E8B754" android:pathData="M28,53V41h10v12zM41,53V29h11v24zM55,53V36l10,-5v22zM68,53V44h12v9z" />
+    <path android:fillColor="#5E8FA3" android:pathData="M28,56v7h10v-7zM41,56v17h11V56zM55,56v12l10,4V56zM68,56v5h12v-5z" />
+</vector>

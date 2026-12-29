@@ -143,3 +143,7 @@ input[type=range]{width:100%;accent-color:#e2c264}
 }
 @media(max-height:560px){.earth-nav{flex-direction:row;align-items:flex-end;bottom:36px}.nav-zoom{flex-direction:row}.nav-zoom button+button{box-shadow:-1px 0 var(--line)}}
 @media(prefers-reduced-motion:no-preference){.phase-panel.open,.control-panel.open,.inspector,.earth-help{animation:rise .18s ease-out}@keyframes rise{from{opacity:0;transform:translateY(6px)}}}
+.context-note{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:30;padding:16px 20px;text-align:center;max-width:80%}
+.context-note p{margin:0}
+.context-note button{margin-top:12px}
+.context-note[hidden],.context-note button[hidden]{display:none}

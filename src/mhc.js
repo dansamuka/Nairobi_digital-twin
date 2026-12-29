@@ -9,6 +9,7 @@ import { createCampusMaterials } from './campus-visuals.js';
 import { createSkyKit, enhance, enhanceTree, facadeMaterial, tagBuilding, wallColor, buildingSeed, seededRandom } from './realism.js';
 import { createProgressiveRenderer } from './campus-render.js';
 import { addCampusLife, insidePolygon, distanceToRoute } from './campus-life.js';
+import { guardContext } from './context-guard.js';
 import { createTrafficLayer } from './campus-traffic.js';
 import { polygonAreaXZ, centroidXZ } from './geo.js';
 import { buildCompound, createMhcMaterials } from './mhc-buildings.js';
@@ -178,6 +179,7 @@ export function createMhc(host) {
     congregation.setLighting({ direction, color, intensity, sky, fill }); traffic.setLighting(scene, ambient, { direction, color, intensity }); renderer.toneMappingExposure = exposure; $('.campus-time').textContent = name; view.invalidate(); requestDraw();
   }
   traffic.bindToggle($('.campus-traffic'));
+  guardContext(renderer.domElement, viewport, () => { lighting(Number($('.campus-light').value)); resize(); });
   $('.campus-light').oninput = e => lighting(Number(e.target.value));
   $('.clean-toggle').onclick = e => { const on = host.classList.toggle('clean-view'); e.currentTarget.textContent = on ? 'Show panels' : 'Hide panels'; e.currentTarget.setAttribute('aria-pressed', String(on)); requestDraw(); };
   const frame = host.firstElementChild; createPanels(frame, requestDraw);

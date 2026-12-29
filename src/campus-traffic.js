@@ -85,7 +85,7 @@ export function createTrafficLayer({isActive}){
     get flyover(){return flyover;},
     /** Vehicles and people of another part of the city, moving only while `active()`. */
     setFleet(key,list,active){
-      for(const a of fleets.get(key)?.actors||[]){scene.remove(a.group);a.dispose();}fleets.delete(key);
+      for(const a of fleets.get(key)?.actors||[]){scene.remove(a.group);a.dispose?.();}fleets.delete(key);
       if(list.length){fleets.set(key,{actors:list,active});for(const a of list){a.setSun?.(direction);scene.add(a.group);}}layer.run();
     },
     fleets,coarse,
